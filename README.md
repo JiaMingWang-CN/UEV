@@ -6,19 +6,19 @@
 
 说“这次由主 Agent 完成”，本次的调查、实现、重试和验收都由主 Agent 独立完成。只限定某一步时，限制只对该步生效。分工由模型按指令执行，宿主不支持或不允许时就单独完成。
 
-把一次开发委托交给 Agent。先弄清你在意的取舍，自己推进实现，再从用户实际入口验证结果。UEV 0.2.4 在本机工作，不需要额外模型服务。插件脚本使用 Node.js 18+ 和 Git，无 npm 依赖。
+把一次开发委托交给 Agent。先弄清你在意的取舍，自己推进实现，再从用户实际入口验证结果。UEV 0.2.5 在本机工作，不需要额外模型服务。插件脚本使用 Node.js 18+ 和 Git，无 npm 依赖。
 
 ## 加载
 
 从可信项目根目录启动 Claude Code。参数可以是下载的 ZIP 或解压后的插件根目录，路径含空格时保留引号。
 
 ```sh
-claude --plugin-dir "/path/to/uev-claude-0.2.4.zip"
+claude --plugin-dir "/path/to/uev-claude-0.2.5.zip"
 ```
 
 在 `/hooks` 检查四个事件是否已加载。这种方式仅影响当前会话。长期使用可把解压目录中的文件放在一个独立的本地插件目录里，每次启动带上同一参数。本包未发布到市场。
 
-直接从本源码目录加载可运行 `claude --plugin-dir "C:\Programs\UEV"`；通用宿主安装见 [PORTABLE.md](PORTABLE.md)（或运行 `node install.cjs <目标技能目录>`）。
+直接从本源码目录加载可运行 `claude --plugin-dir "C:\Programs\UEV"`。仓库根目录已提供符合 Agent Plugins 1.0 规范的 `plugin.json`（与 `.claude-plugin/plugin.json` 同步），Cursor 等支持该规范的宿主可直接作为插件加载；其他通用宿主安装见 [docs/PORTABLE.md](docs/PORTABLE.md)（或运行 `node install.cjs <目标技能目录>`）。
 
 ## 开始使用
 
@@ -68,3 +68,7 @@ UEV 0.2.0 不再把“命令退出码为 0”当成验收通过，要求命令�
 本地状态放在 `~/.uev/`，可用绝对路径环境变量 `UEV_HOME` 更换，需设在项目之外。会话基线含工作目录、文件名及指纹，正常结束时清理。每个项目保留最近一次检查状态和用户主动登记的命令，不保存命令输出。取消登记后不会自动执行。
 
 在插件解压目录执行 `node tests/check.cjs`，会使用独立临时仓库测试，结束后清理。没有依赖安装步骤。
+
+## 许可证
+
+采用 [MIT + No Capture License (MITNC-1.1)](LICENSE)（SPDX: `LicenseRef-MITNC-1.1`，源码可用许可证，非 OSI 开源许可证）。

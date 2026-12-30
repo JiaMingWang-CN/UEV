@@ -1,8 +1,18 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "uev",
+  "version": "0.2.5",
+  "description": "Clarify goals, deliver software changes and verify real behavior against the current Git workspace.",
   "author": {
-    "name": "UEV"
+    "name": "wjm"
   },
-  "version": "0.2.4",
-  "description": "Clarify goals, deliver software changes and verify real behavior against the current Git workspace."
+  "license": "LicenseRef-MITNC-1.1",
+  "keywords": [
+    "uev",
+    "agent-skills",
+    "claude-code",
+    "cursor",
+    "verification",
+    "workflow"
+  ]
 }

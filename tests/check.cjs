@@ -42,6 +42,11 @@ try {
     assert.match(understand,/<handle>-mode/);
     assert.match(understand,/always ask the user what name\/handle/);
     assert.match(understand,/user-level global skills directory.*~\/\.claude\/skills\//);
+    const rootManifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../plugin.json'),'utf8'));
+    const claudeManifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../.claude-plugin/plugin.json'),'utf8'));
+    assert.deepEqual(rootManifest,claudeManifest);
+    assert.match(fs.readFileSync(path.resolve(__dirname,'../LICENSE'),'utf8'),/LicenseRef-MITNC-1\.1/);
+    assert.ok(fs.existsSync(path.resolve(__dirname,'../docs/PORTABLE.md')));
   });
   test('Non-Git discussion',()=>{begin();assert.deepEqual(stop(),{});});
   test('New repository and unborn HEAD',()=>{

@@ -13,7 +13,7 @@ version = meta["version"]
 claude_zip = dist / f"uev-claude-{version}.zip"
 portable_zip = dist / f"uev-portable-{version}.zip"
 
-claude_includes = [".claude-plugin", "hooks", "skills", "tests", "README.md"]
+claude_includes = [".claude-plugin", "plugin.json", "LICENSE", "hooks", "skills", "tests", "README.md"]
 with ZipFile(claude_zip, "w", compression=ZIP_DEFLATED) as z:
     for item in claude_includes:
         target = root / item
@@ -26,7 +26,8 @@ with ZipFile(claude_zip, "w", compression=ZIP_DEFLATED) as z:
 
 with ZipFile(portable_zip, "w", compression=ZIP_DEFLATED) as z:
     z.write(root / "install.cjs", "install.cjs")
-    z.write(root / "PORTABLE.md", "README.md")
+    z.write(root / "LICENSE", "LICENSE")
+    z.write(root / "docs" / "PORTABLE.md", "README.md")
     for p in sorted((root / "skills").rglob("*")):
         if p.is_file():
             z.write(p, p.relative_to(root).as_posix())

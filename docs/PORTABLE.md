@@ -1,4 +1,4 @@
-# UEV 0.2.4 · 通用 Agent Skills
+# UEV 0.2.5 · 通用 Agent Skills
 
 三个技能的指令使用英文，默认用简体中文回复。沟通和分工约定统一维护在 `skills/understand/references/defaults.md`。
 
