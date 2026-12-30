@@ -37,7 +37,9 @@ try {
       assert.match(skill,/references\/defaults\.md/);
       assert.doesNotMatch(skill,/mismain\x20agent|Reply in Simplified Chinese/);
     }
-    assert.match(fs.readFileSync(path.resolve(__dirname,'../skills/understand/SKILL.md'),'utf8'),/^disable-model-invocation:\s*true$/m);
+    const understand=fs.readFileSync(path.resolve(__dirname,'../skills/understand/SKILL.md'),'utf8');
+    assert.match(understand,/^disable-model-invocation:\s*true$/m);
+    assert.match(understand,/<handle>-mode/);
   });
   test('Non-Git discussion',()=>{begin();assert.deepEqual(stop(),{});});
   test('New repository and unborn HEAD',()=>{

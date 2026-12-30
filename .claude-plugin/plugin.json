@@ -3,6 +3,6 @@
   "author": {
     "name": "UEV"
   },
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Clarify goals, deliver software changes and verify real behavior against the current Git workspace."
 }

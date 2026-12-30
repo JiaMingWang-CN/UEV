@@ -1,6 +1,6 @@
 ---
 name: understand
-description: Manual-only workflow for learning the user's preferences, project goals and recurring corrections from authorized project history, brief questions and session reflection. Run only when the user explicitly invokes understand.
+description: Manual-only workflow for learning the user's preferences, project goals and recurring corrections into a personal <handle>-mode skill and project checks. Run only when the user explicitly invokes understand.
 disable-model-invocation: true
 ---
 
@@ -8,25 +8,33 @@ disable-model-invocation: true
 
 If missing from context, read [UEV defaults](references/defaults.md) once.
 
-Run only when the user explicitly invokes this skill. Never run it automatically at the end of routine tasks. Pick the narrowest mode that matches the request:
-- **Initialize / refresh**: mine authorized project history, ask brief multiple-choice questions, and draft or update project guidance.
-- **Reflect**: review the current conversation after a mistake or correction and route durable learnings to the highest level that enforces them.
-- **Audit / prune**: resolve contradictions, delete stale or already-enforced text, and test proposed principles against real past decisions.
+Run only when the user explicitly invokes this skill. Never run it automatically at the end of routine tasks.
+
+## Entry dispatch
+
+- **With a specific instruction** (e.g. mine history, fill gaps, reflect, incremental archaeology, audit/prune, or natural phrasing): run only that narrowest step without showing the menu.
+- **With no specific instruction** (just `/uev:understand` or `understand`): first inspect the current state read-only—whether a personal `<handle>-mode/SKILL.md` or project rules (`CLAUDE.md`, `AGENTS.md`) exist, whether new commits or conversations occurred since the last update, whether the current session had corrections, and whether existing rules look bloated or stale. Then present a short menu of the five steps below, mark **one recommended option** with a one-sentence reason based on what you found, and wait for the user's choice:
+  1. **Mine history**: first-time extraction of recurring patterns from authorized project transcripts.
+  2. **Fill gaps**: 1–2 short rounds of multiple-choice questions plus one open-ended prompt for intent not covered by history.
+  3. **Reflect session**: scan only the current conversation and route fresh corrections to the highest level that enforces them.
+  4. **Incremental archaeology**: mine only history added since the last update to `<handle>-mode` or project rules.
+  5. **Audit & prune**: resolve contradictions, delete stale or already-enforced text, and verify proposed principles on past cases.
 
 Keep a discussion in chat unless the user asks to edit files. The main agent resolves tradeoffs with the user.
 
-## 0. Check existing rules
+## 0. Check existing rules and personal mode
 
-Inspect existing project guidance (`CLAUDE.md`, `AGENTS.md`, or local rules) and any personal skill the user points to. When rules already exist, default to an **in-place incremental update**:
-- Preserve sections the user has not contradicted.
-- Mine only history since the file was last changed (e.g. `git log -1 --format=%cI <path>`).
-- Keep tentative preferences provisional. Get explicit authorization before editing personal or global settings.
+Look for existing project rules (`CLAUDE.md`, `AGENTS.md`, or local rules) and any existing personal `<handle>-mode/SKILL.md` (in project skills or user-level skills such as `~/.claude/skills/<handle>-mode/SKILL.md`).
 
-## 1. Mine authorized project history
+- When a file already exists, default to an **in-place incremental update**: preserve sections the user has not contradicted, and mine only history since it was last changed (`git log -1 --format=%cI <path>`).
+- When creating `<handle>-mode/SKILL.md` for the first time, confirm the user's handle and target directory (project or global). Default to `disable-model-invocation: true` unless the user explicitly wants it active on every turn.
+- Get explicit authorization before creating or editing personal or global files.
+
+## 1. Mine history / Incremental archaeology
 
 Use only conversation history, commits, reverts, reviews and decisions the user allows **within the current project**. Never read unrelated projects or private chats across workspaces.
 
-When enough history exists (e.g. 2–4 weeks), split it into separate time slices and cross-check findings. If delegation is allowed and helpful, run read-only subagents in parallel across slices; if the user assigned the work to the main agent alone, do it serially without subagents.
+Split the target window (e.g. 2–4 weeks for first-time mining, or only since the last update for incremental archaeology) into separate time slices and cross-check findings. If delegation is allowed and helpful, run read-only subagents in parallel across slices; if the user assigned the work to the main agent alone, do it serially without subagents.
 
 Look for recurring signals:
 - Response preferences (length, tone, format, "plain words" corrections)
@@ -38,28 +46,28 @@ Look for recurring signals:
 
 Require a pattern to appear across **2+ slices** (or repeated instances) before elevating it. Drop lone signals, one-off compromises, and contradicted preferences as noise.
 
-## 2. Ask briefly with choices
+## 2. Fill gaps
 
-History misses intent that has not surfaced yet. Do not ask 20 open-ended questions. Use **1–2 short rounds of multiple-choice questions** (4–6 options each), starting broad and following up only on what matters, then one open-ended question to catch anything missed.
+History misses intent that has not surfaced yet. Do not ask 20 open-ended questions. Use **1–2 short rounds of multiple-choice questions** (4–6 options each), starting broad and following up only on selected areas, then one open-ended question to catch anything missed.
 
 For project goals, describe what someone should be able to do, under what conditions, and how to tell it worked. Separate hard limits from preferences, and leave unknown thresholds open.
 
-## 3. Route learnings by highest leverage
+## 3. Reflect session & route by highest leverage
 
-Before adding prose, route each durable finding to the highest level that prevents the error:
+Route each durable finding to the right destination, preferring code over prose:
 1. **Architecture**: eliminate the invalid choice, unify duplicate sources of truth, or remove dead patterns an agent would copy.
-2. **Types, lint or automated checks**: enforce the rule in code and prove the new check fails on a real past mistake.
-3. **Project rules**: write only judgment calls that cannot be checked automatically. State the tradeoff default, its cost, and when to make an exception.
-4. **Personal / global preferences**: update only with explicit authorization.
+2. **Types, lint or automated checks**: enforce project errors in code and prove the new check fails on a real past mistake.
+3. **Project rules (`CLAUDE.md` / `AGENTS.md`)**: keep only project goals, non-goals, boundaries, and judgment calls that cannot be checked automatically. State each tradeoff default, its cost, and exceptions.
+4. **Personal `<handle>-mode/SKILL.md`**: store durable cross-project working style (response style, autonomy, delegation, verification posture, prose/code discipline, process habits). Keep tentative preferences provisional and require explicit authorization before writing globally.
 
 During project setup, inspect how the project builds, runs and tests real behavior. If reliable checks are missing and authorized, follow `verify` to build and run the smallest useful check.
 
-## 4. Prune, review and land
+## 4. Audit & prune, review and land
 
 - Test a proposed principle on a real past case with the original decision hidden. Compare the prediction with the constraints and outcome; new evidence can justify a different answer.
 - Keep only specific, operational rules (e.g. "tables for comparisons", not "communicate clearly").
 - Reference other skills or docs by path instead of pasting excerpts.
 - Delete contradictory, stale, or already-enforced reminders so rules stay short.
-- Do not copy another person's rules verbatim—the user's working style is their own.
+- Do not copy another person's rules verbatim—the user's `<handle>-mode` is their own.
 
 Show the proposed draft or diff for the user to vibe-check (does it sound like them, what is missing, what to cut) before landing changes.

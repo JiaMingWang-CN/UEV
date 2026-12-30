@@ -1,4 +1,4 @@
-# UEV 0.2.2 · 通用 Agent Skills
+# UEV 0.2.3 · 通用 Agent Skills
 
 三个技能的指令使用英文，默认用简体中文回复。沟通和分工约定统一维护在 `skills/understand/references/defaults.md`。
 
@@ -28,9 +28,10 @@ node install.cjs "/path/to/project/.agents/skills"
 
 | 你可以直接说 | 目标 |
 | --- | --- |
-| 接手项目，从本项目历史校准取舍和成功标准，并给几道选择题确认。 | understand（手动） |
+| `understand`（不带指令） | 先看现状，列出挖历史 / 补盲区 / 热复盘 / 冷考古 / 定期瘦身并给出最推荐项 |
+| 接手项目，挖历史并校准偏好，沉淀为我的 `<handle>-mode` 技能。 | understand（手动） |
 | 把本轮反复纠正的问题优先固化成检查或测试，无法自动化再写规则。 | understand（手动） |
-| 审计并精简项目规则，删掉矛盾、过时或已被代码兜住的内容。 | understand（手动） |
+| 定期瘦身 `<handle>-mode` 和项目规则，删掉矛盾、过时或已被代码兜住的内容。 | understand（手动） |
 | 解决导出 CSV 丢失最后一行的问题，保留现有排序。 | execute |
 | 用独立读取程序检查导出结果，先不要改代码。 | verify |
 
