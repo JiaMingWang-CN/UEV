@@ -24,11 +24,12 @@ Keep a discussion in chat unless the user asks to edit files. The main agent res
 
 ## 0. Check existing rules and personal mode
 
-Look for existing project rules (`CLAUDE.md`, `AGENTS.md`, or local rules) and any existing personal `<handle>-mode/SKILL.md` (in project skills or user-level skills such as `~/.claude/skills/<handle>-mode/SKILL.md`).
+Look for existing project rules (`CLAUDE.md`, `AGENTS.md`, or local rules) and any existing personal `<handle>-mode/SKILL.md`—check the host's user-level global skills directory first (e.g. `~/.claude/skills/*-mode/SKILL.md`), then project skills.
 
 - When a file already exists, default to an **in-place incremental update**: preserve sections the user has not contradicted, and mine only history since it was last changed (`git log -1 --format=%cI <path>`).
-- When creating `<handle>-mode/SKILL.md` for the first time, confirm the user's handle and target directory (project or global). Default to `disable-model-invocation: true` unless the user explicitly wants it active on every turn.
-- Get explicit authorization before creating or editing personal or global files.
+- When creating `<handle>-mode/SKILL.md` for the first time, **always ask the user what name/handle (`<handle>`) to use before saving**. Default the target path to the host's **user-level global skills directory** (e.g. `~/.claude/skills/<handle>-mode/SKILL.md` in Claude Code) so `/<handle>-mode` works in any project; use a project-local path only if the user explicitly asks for it.
+- Default to `disable-model-invocation: true` unless the user explicitly wants it active on every turn.
+- Get explicit authorization for the path and draft before creating or editing personal or global files.
 
 ## 1. Mine history / Incremental archaeology
 

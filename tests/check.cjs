@@ -40,6 +40,8 @@ try {
     const understand=fs.readFileSync(path.resolve(__dirname,'../skills/understand/SKILL.md'),'utf8');
     assert.match(understand,/^disable-model-invocation:\s*true$/m);
     assert.match(understand,/<handle>-mode/);
+    assert.match(understand,/always ask the user what name\/handle/);
+    assert.match(understand,/user-level global skills directory.*~\/\.claude\/skills\//);
   });
   test('Non-Git discussion',()=>{begin();assert.deepEqual(stop(),{});});
   test('New repository and unborn HEAD',()=>{
