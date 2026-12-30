@@ -1,64 +1,100 @@
-# UEV · Claude Code 插件
+# uev
 
-三个技能的指令使用英文，默认用简体中文回复。沟通和分工约定统一维护在 `skills/understand/references/defaults.md`。
+three small skills and a thin set of git-backed hooks for ai coding agents: **understand**, **execute**, and **verify**.
 
-简单任务直接做。复杂任务可以分出独立的调查或实现工作，影响大的改动可由另一位 Agent 复核。主 Agent 负责关键决定、整合和最终验收。
+there's a growing habit of fixing every agent mistake by piling more prose into prompts and skills. that bloats context, slows down every turn, and still leaves the agent free to skip tests or declare "exit code 0" good enough.
 
-说“这次由主 Agent 完成”，本次的调查、实现、重试和验收都由主 Agent 独立完成。只限定某一步时，限制只对该步生效。分工由模型按指令执行，宿主不支持或不允许时就单独完成。
+**uev takes the opposite bet.** keep the instructions short, write them in english, reply to the user in plain simplified chinese by default, and move enforcement out of text into code. it's inspired by [`pstack`](https://github.com/cursor/plugins/tree/main/pstack)'s core idea—understand intent, encode lessons in structure, and prove the work—stripped down to one small plugin with zero npm dependencies.
 
-把一次开发委托交给 Agent。先弄清你在意的取舍，自己推进实现，再从用户实际入口验证结果。UEV 0.2.5 在本机工作，不需要额外模型服务。插件脚本使用 Node.js 18+ 和 Git，无 npm 依赖。
+requires node.js 18+ and git. works locally with no extra model service.
 
-## 安装与加载
+## install
 
-### 从 GitHub 安装（Claude Code）
+in claude code:
 
-在 Claude Code 会话中执行：
-
-```sh
+```bash
 /plugin marketplace add JiaMingWang-CN/UEV
 /plugin install uev@uev
 ```
 
-新版也支持一步简写：`/plugin install uev --marketplace JiaMingWang-CN/UEV`。
+or in one step:
 
-### 本地临时加载（Claude Code）
+```bash
+/plugin install uev --marketplace JiaMingWang-CN/UEV
+```
 
-从可信项目根目录启动 Claude Code。参数可以是下载的 ZIP 或解压后的插件根目录，路径含空格时保留引号。
+claude code leaves auto-update off for third-party marketplaces. to update by hand, run `claude plugin update uev@uev`. to load locally for one session:
 
-```sh
+```bash
+claude --plugin-dir "C:\Programs\UEV"
+# or pass the packaged archive:
 claude --plugin-dir "/path/to/uev-claude-0.2.5.zip"
 ```
 
-在 `/hooks` 检查四个事件是否已加载。这种方式仅影响当前会话。
+run `/hooks` to confirm all four hooks loaded.
 
-直接从本源码目录加载可运行 `claude --plugin-dir "C:\Programs\UEV"`。仓库根目录已提供符合 Agent Plugins 1.0 规范的 `plugin.json`（与 `.claude-plugin/plugin.json` 同步），Cursor 等支持该规范的宿主可直接作为插件加载；其他通用宿主安装见 [docs/PORTABLE.md](docs/PORTABLE.md)（或运行 `node install.cjs <目标技能目录>`）。
+for cursor or other hosts supporting the [agent plugins 1.0](https://agent-plugins.org/schemas/1.0.0/plugin.schema.json) spec, the root [`plugin.json`](./plugin.json) stays in sync with [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json).
 
-## 开始使用
+for any other host that reads markdown skills, copy `skills/` or run the installer:
 
-**第一次**可以说“接手这个项目，先弄清目标、既有约束和最可靠的验收方法，只问我会改变方向的问题”。日常直接描述要交付的结果。也能按需要指定入口。
+```bash
+node install.cjs "/path/to/project/.agents/skills"
+```
 
-| 命令 | 何时用 | 示例 |
-| --- | --- | --- |
-| `/uev:understand` | **手动校准**（平时不自动跑） | 加具体指令直接跑对应步骤；不加指令则先看现状，列出挖历史/补盲区/热复盘/冷考古/定期瘦身并推荐一项。首次保存会询问代号，默认写入用户全局技能目录（跨项目直接 `/<handle>-mode` 调用） |
-| `/uev:execute` | 承担开发 | 修复保存后重启内容丢失的问题，保留原有格式 |
-| `/uev:verify` | 独立复核 | 从原来的问题出发复现，核实落盘结果，只报告问题 |
+see [docs/PORTABLE.md](./docs/PORTABLE.md) for portable setup details.
 
-## 自动检查如何工作
+## get started
 
-1. `SessionStart` 在会话开始、恢复或重建上下文时加载共享约定。
-2. `UserPromptSubmit` 记录本轮起点。Git 项目只补充检查器路径，其他目录不追加文字。
-3. `PreToolUse` 识别 Bash 和 PowerShell 中部分直接调用的强推、硬重置、强制清理。正常的简单预览可运行。它无法覆盖任意 shell、别名、嵌套脚本或其他写入方式。
-4. `Stop` 比较本轮前后版本。有变化且没有匹配的检查记录时，要求 Agent 补验。已登记的命令可自动重跑。测试删除或常见跳过标记会要求复核。最多退回两次，仍未通过就发出警告并允许停止，不能据此宣称完成。
+1. install or load uev.
+2. optionally bind a trusted project's test command once so `Stop` can auto-verify every change against a locked case list (see [hooks and verification](#hooks-and-verification)).
+3. describe the outcome you want. you don't need to memorize skill names for daily work. when you want to capture your own working style across projects, run `/uev:understand` manually.
 
-无变化不拦截。未登记命令时，普通 Markdown、RST 文档改动默认跳过。已登记命令时文档变化也会触发。Git 忽略文件、子模块内部、其他仓库和非 Git 目录需另行验证。会话期间若其他人同时编辑，本轮也可能看到其改动。
+## skills
 
-## 何时登记检查命令
+all three skill bodies are written in english and share one defaults file: [`skills/understand/references/defaults.md`](./skills/understand/references/defaults.md). by default, agents reply in simplified chinese, lead with the result, aim for 200 chinese characters and at most three key points, and explain unfamiliar terms in plain words.
 
-默认由 Agent 通过 `run --` 主动执行本次检查。只有在你信任该项目、希望后续变更自动重跑同一命令时，才登记。登记的程序会以当前用户身份运行，包括之后版本的项目脚本，不要把密钥写进参数。自动运行的命令时限约 80 秒，长测试请主动运行。检查器从 Git 根目录运行，建议选项目已有的完整检查入口。
+| skill | trigger | use it when |
+|---|---|---|
+| [`/uev:understand`](./skills/understand/SKILL.md) | manual only (`disable-model-invocation: true`) | mining authorized project history, filling gaps with brief multiple-choice questions, reflecting on corrections, incremental archaeology, or pruning stale rules into a personal `<handle>-mode` skill and project checks. |
+| [`/uev:execute`](./skills/execute/SKILL.md) | auto or `/uev:execute` | delivering software changes—new builds, behavior edits, bug fixes, migrations, refactors, perf work, or small experiments. reuses existing project patterns first and avoids duplicate controls or mutable leaks. |
+| [`/uev:verify`](./skills/verify/SKILL.md) | auto or `/uev:verify` | reviewing the full diff before handoff, checking real behavior from the true entry point, spotting removed/skipped/weakened tests, or building a missing repeatable check. |
 
-下例使用解压后的检查器。请把 CHECK 换成 `skills/verify/scripts/check.cjs` 的绝对路径，把 `node --test` 换成实际检查命令。也可让 Agent 使用 Hook 提供的路径完成本次验证。
+### delegation
 
-```sh
+simple tasks stay with the main agent. on complex work, the main agent owns the design, reproduces bugs, and may delegate bounded investigation, implementation, or independent review. if you say "do this in the main agent only" (for example, `这次由主 Agent 完成`), delegation is disabled for that entire scope—including retries and review.
+
+### examples
+
+```text
+/uev:understand
+```
+inspects current state read-only and shows a 5-step menu—mine history, fill gaps, reflect session, incremental archaeology, audit & prune—highlighting one recommendation with a short reason.
+
+```text
+/uev:understand reflect
+/uev:understand audit and prune stale rules
+/uev:execute fix the export losing its last row and preserve sorting
+/uev:verify check the latest diff without editing code
+```
+
+## hooks and verification
+
+claude code runs four hooks from [`hooks/hooks.json`](./hooks/hooks.json) backed by [`hooks/gate.cjs`](./hooks/gate.cjs) and [`skills/verify/scripts/check.cjs`](./skills/verify/scripts/check.cjs):
+
+| hook | role |
+|---|---|
+| `SessionStart` | loads shared defaults once per context (startup, resume, compact). |
+| `UserPromptSubmit` | snapshots the git worktree baseline and passes only the checker path to git projects. |
+| `PreToolUse` | blocks direct destructive git invocations (`push --force`, `reset --hard`, `clean -f`) while allowing simple dry runs. fails closed (`onFailure: "block"`). |
+| `Stop` | compares the worktree before and after the turn. blocks premature completion without valid evidence, auto-reruns registered checks, flags deleted/skipped/weakened tests for human review, and stops with a warning after repeated failures instead of claiming success. |
+
+### flat TAP evidence, not exit code 0
+
+`check.cjs` rejects empty no-ops, git queries, inline node evals, syntax-only checks, and shell wrappers (`cmd.exe`, `bash`, `sh`, `pwsh`). it requires a complete, flat **TAP 13/14** report from the current execution (for example, `node --test --test-reporter=tap` or vitest `--reporter=tap-flat`).
+
+when you bind a command in a trusted repository, uev locks both the command and the exact set of passing test cases—missing, skipped, or substituted cases fail verification. editing or unbinding the baseline mid-turn marks the result as pending review.
+
+```bash
 node "CHECK" run -- node --test --test-reporter=tap
 node "CHECK" bind -- node --test --test-reporter=tap
 node "CHECK" run
@@ -66,22 +102,38 @@ node "CHECK" status
 node "CHECK" unbind
 ```
 
-以上按行分别表示单次执行、通过后登记、执行已登记命令、查询当前证据、取消登记并清理记录。已经登记时，其他命令不能代替它过关。
+replace `CHECK` with the absolute path to `skills/verify/scripts/check.cjs`. bind only commands you trust; bound commands run automatically under your user account. on windows, common `npm`, `pnpm`, and `yarn` test/run scripts fall back safely when direct launch fails.
 
-UEV 0.2.0 不再把“命令退出码为 0”当成验收通过，要求命令输出完整的平铺 **TAP 13/14** 报告（例如 `node --test --test-reporter=tap` 或 Vitest `--reporter=tap-flat`）。`bind` 会同时锁定通过的用例清单，后续少跑、跳过或用同名/其他用例凑数都会被拦截。为避免参数被外壳改写或包装空操作，禁止直接通过 `cmd.exe`、`bash`、`sh`、`pwsh` 等命令解释器包装检查命令；单轮内更改或取消登记验收基线时，`Stop` 会标为待复核。
+### state and limits
 
-未登记时只报告临时命令摘要、用例数和退出状态，不能据此宣称验收通过。不接受直接用 Git、内联 Node 代码、Node 语法检查或简单空操作验收。命令摘要隐藏部分参数，仍须避免传入密钥。Windows 下 npm、pnpm、yarn 的 test 和部分常用 run 子命令在直接启动失败时可自动适配。请勿混用不可信项目的命令。
+- state lives outside the repository in `~/.uev/` (override with an absolute `UEV_HOME`). command output is not stored, and free-form arguments are masked in summaries.
+- quick turn-start scans use metadata for untracked files larger than 10 MiB; formal checks, `status`, and before/after proofs always hash file contents.
+- markdown-only edits skip un-bound checks unless test/verification files are touched.
+- local hooks catch laziness, not determined bypasses or semantic bugs. protect critical releases with independent ci.
 
-检测到测试文件删除、常见用例或断言行改动、跳过标记等情况会要求复核。原样再次停止只会告警，不会变绿。此提示限于当前轮次，不能替代独立审查。`status` 只查询命令记录。若运行产生文件，先核对报错列出的路径，把可丢弃的产物移到工作树外，保留必须检查的快照。
+## make it yours
 
-## 限制和自检
+run `/uev:understand` when you want uev to learn how you actually work—never on every routine task.
 
-检查器以 HEAD、Git 状态和变更文件的内容生成版本指纹。判断本轮有无改动时，超过 10 MiB 的未跟踪文件只比较文件标识、大小、修改和状态变更时间。元数据完全相同可能漏报。正式运行检查、查询状态和核对证据仍读取文件内容。命令失败或执行中工作树变化时，不产生通过证据。测试扫描不能识别所有放宽断言，也可能对合理重构报警。关键发布应由独立 CI 检查，不要把本地状态作为合并凭证。
+- it checks existing project rules (`CLAUDE.md`, `AGENTS.md`) and any existing `*-mode/SKILL.md` first.
+- on first creation, it **always asks for your handle/name** and defaults to your user-level global skills directory (e.g. `~/.claude/skills/<handle>-mode/SKILL.md`), so `/<handle>-mode <task>` works in any project.
+- on repeat runs, it mines only history added since the last update, cross-checks patterns across 2+ time slices, fills gaps with 1–2 short multiple-choice rounds, and asks you to vibe-check the draft before writing.
+- project-specific mistakes are routed by leverage: architecture first, then types/lint/tests, then project rules, and personal preferences last.
 
-本地状态放在 `~/.uev/`，可用绝对路径环境变量 `UEV_HOME` 更换，需设在项目之外。会话基线含工作目录、文件名及指纹，正常结束时清理。每个项目保留最近一次检查状态和用户主动登记的命令，不保存命令输出。取消登记后不会自动执行。
+## self-check
 
-在插件解压目录执行 `node tests/check.cjs`，会使用独立临时仓库测试，结束后清理。没有依赖安装步骤。
+run the isolated regression suite (34 tests in temporary git repos, zero dependencies):
 
-## 许可证
+```bash
+node tests/check.cjs
+```
 
-采用 [MIT + No Capture License (MITNC-1.1)](LICENSE)（SPDX: `LicenseRef-MITNC-1.1`，源码可用许可证，非 OSI 开源许可证）。
+rebuild both distribution archives into `dist/`:
+
+```bash
+python scripts/package.py
+```
+
+## license
+
+[MIT + No Capture License (MITNC-1.1)](./LICENSE) (`LicenseRef-MITNC-1.1`, source-available license, not OSI open source).
