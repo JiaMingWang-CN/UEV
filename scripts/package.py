@@ -19,10 +19,10 @@ portable_zip = dist / f"uev-portable-{version}.zip"
 # that can run without the rest of the source tree. tests/check.cjs skips the
 # DSH suite and the Antigravity installer test when those files are absent.
 claude_includes = [".claude-plugin", "plugin.json", "LICENSE", "hooks", "skills",
-                   "tests/check.cjs", "docs", "README.md"]
+                   "tests/check.cjs", "tests/memory.cjs", "docs", "README.md"]
 agy_includes = ["plugin.json", "hooks.json", "LICENSE", "README.md", "install.cjs",
                 "hooks/gate.cjs", "hooks/core.cjs", "hooks/policy.cjs", "skills",
-                "tests/check.cjs", "docs"]
+                "tests/check.cjs", "tests/memory.cjs", "docs"]
 dsh_includes = ["package.json", "LICENSE", "README.md", "docs", "dsh", "skills",
                 "hooks/core.cjs", "hooks/policy.cjs", "tests/dsh.mjs"]
 
@@ -56,6 +56,9 @@ for zp in (claude_zip, agy_zip, dsh_zip, portable_zip):
         assert z.testzip() is None, f"corrupt archive: {zp}"
         skill_mds = [n for n in z.namelist() if n.endswith("/SKILL.md")]
         assert len(skill_mds) == 3, f"expected 3 SKILL.md in {zp}, got {skill_mds}"
+        for script in ("skills/execute/scripts/recall.cjs", "skills/understand/scripts/memory.cjs",
+                       "skills/understand/scripts/history.cjs"):
+            assert script in z.namelist(), f"missing {script} in {zp}"
         print(zp.name, *z.namelist())
 
 with ZipFile(agy_zip) as z:

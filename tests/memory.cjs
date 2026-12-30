@@ -1,0 +1,245 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const memory = require('../skills/understand/scripts/memory.cjs');
+const { recall } = require('../skills/execute/scripts/recall.cjs');
+const cli = require.resolve('../skills/understand/scripts/memory.cjs');
+const gate = require.resolve('../hooks/gate.cjs');
+const doc = (name, body = 'Body not injected', description = 'When building') =>
+  '---\nname: '+name+'\ndescription: '+description+'\n---\n'+body;
+function workspace(t) {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'uev-memory-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, UEV_HOME: path.join(dir, 'state') };
+  for (const k of ['GIT_DIR','GIT_INDEX_FILE','GIT_WORK_TREE','GIT_COMMON_DIR']) delete env[k];
+  const root = path.join(dir, 'project');
+  fs.mkdirSync(root);
+  function run(args, input, expected = 0) {
+    const r = spawnSync(process.execPath, args, { cwd: root, input, encoding: 'utf8', env });
+    assert.equal(r.status, expected, r.stderr + r.stdout);
+    return expected ? r.stderr : JSON.parse(r.stdout || '{}');
+  }
+  return { root, dir, run };
+}
+function put(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+test('List never initializes memory. Writes validate scope, limits and reviewed revisions', t => {
+  const { root, run } = workspace(t);
+  assert.equal(run([cli,'list']).state, 'absent');
+  assert.equal(fs.existsSync(path.join(root,'memory')), false);
+  for (const [name, raw] of [['../x',doc('x')],['build',doc('other')],['build',doc('build','x'.repeat(1801))],
+    ['build',doc('build','ok','x'.repeat(161))]]) run([cli,'create', name], raw, 1);
+  const { topics: [v1] } = run([cli,'create','build'], doc('build'));
+  const { topics: [v2] } = run([cli,'update','build',v1.revision], doc('build','Updated'));
+  assert.match(run([cli,'delete','build',v1.revision], undefined, 1), /changed/);
+  assert.match(run([cli,'update','build',v1.revision], doc('build'), 1), /changed/);
+  assert.equal(run([cli,'delete','build',v2.revision]).state, 'empty');
+});
+test('Leave unrelated folders, linked topics and references untouched', t => {
+  const { root, dir } = workspace(t);
+  put(path.join(root,'memory','notes.txt'),'unrelated');
+  fs.symlinkSync(dir, path.join(root,'memory','linked'), 'junction');
+  assert.equal(memory.context(root), '');
+  assert.throws(() => memory.change(root,'create','build',null,doc('build')), /Unrecognized/);
+  put(path.join(root,'memory','build','MEMORY.md'),doc('build'));
+  put(path.join(root,'memory','build','references','notes.md'),'detail');
+  const { topics, issues } = memory.inspect(root);
+  assert.equal(issues.length, 2);
+  assert.throws(() => memory.change(root,'delete','build',topics[0].revision), /supporting/);
+});
+test('Summary budget is bounded, including subdirectory startup', t => {
+  const { root } = workspace(t);
+  assert.equal(spawnSync('git',['init','-q',root]).status,0);
+  for (let i = 0; i < 55; i++) put(path.join(root,'memory','rule-'+i,'MEMORY.md'),doc('rule-'+i,'secret','测试'.repeat(60)));
+  const text = memory.context(path.join(root,'memory'));
+  assert.ok(Buffer.byteLength(text) <= 4096);
+  assert.match(text,/More topics/);
+  assert.doesNotMatch(text,/secret/);
+});
+for (const host of ['claude','agy']) {
+  test(host+' prompts once per enabled turn regardless of message wording', t => {
+    const { root, run } = workspace(t);
+    const agy = host === 'agy';
+    const hook = (event, extra) => run([gate], JSON.stringify({ cwd:root, ...extra,
+      ...(agy ? { hookEventName:event, conversationId:'a' } : { hook_event_name:event, session_id:'a' }) }));
+    const begin = text => agy ? hook('PreInvocation',{lastUserInput:text}) : hook('UserPromptSubmit',{prompt:text});
+    const decision = '项目决定使用本地验证';
+    begin(decision);
+    assert.equal(hook('Stop').reason, undefined);
+    memory.change(root, 'create','build',null,doc('build'));
+    const text = JSON.stringify(hook('SessionStart'));
+    assert.match(text,/When building/);
+    assert.doesNotMatch(text,/Body not injected/);
+    for (const prompt of ['fix typo', '同意，就这么做', '/understand', decision]) {
+      begin(prompt);
+      assert.match(hook('Stop', {last_assistant_message:'项目记忆'}).reason,/Check only project memory/);
+      if (agy) begin(prompt);
+      assert.equal(hook('Stop').reason, undefined);
+    }
+  });
+}
+test('Verification failures take priority over reminders', t => {
+  const { root, run } = workspace(t);
+  assert.equal(spawnSync('git',['init','-q',root]).status,0);
+  memory.change(root,'create','build',null,doc('build'));
+  const hook = event => run([gate],JSON.stringify({cwd:root,hook_event_name:event,session_id:'x',prompt:'项目决定采用离线构建'}));
+  hook('UserPromptSubmit');
+  put(path.join(root,'x.js'),'broken');
+  assert.match(hook('Stop').reason,/未通过/);
+  fs.unlinkSync(path.join(root,'x.js'));
+  assert.match(hook('Stop').reason,/Check only project memory/);
+  assert.equal(hook('Stop').reason, undefined);
+  hook('UserPromptSubmit');
+  put(path.join(root,'x.js'),'still broken');
+  for (let i = 0; i < 2; i++) assert.doesNotMatch(hook('Stop').reason,/Check only project memory/);
+  const last = hook('Stop');
+  assert.match(last.reason,/终止自动重试/);
+  assert.match(last.reason,/Check only project memory/);
+  assert.match(hook('Stop').systemMessage,/终止自动重试/);
+});
+test('Claude recall filters project slug collisions, sidechains and tool results', t => {
+  const { root, dir } = workspace(t);
+  const slug = root.replace(/[^a-zA-Z0-9]/g,'-');
+  const row = {cwd:root,type:'user',message:{content:'why rollback?'}};
+  put(path.join(dir,'.claude','projects',slug,'a.jsonl'),
+    [row,{...row,cwd:dir},{...row,isSidechain:true},{...row,message:{content:[{type:'tool_result',text:'rollback'}]}}].map(x => JSON.stringify(x)).join('\n'));
+  assert.deepEqual(recall('claude',root,'rollback',dir).matches.map(m=>m.line),[1]);
+});
+test('DSH recall verifies the header and only includes visible text', t => {
+  const z = require('node:zlib');
+  if (!z.zstdCompressSync) return t.skip('No native zstd');
+  const { root, dir } = workspace(t);
+  const slug = '--'+root.replace(/[^a-zA-Z0-9]+/g,'-').replace(/^-|-$/g,'')+'--';
+  for (const cwd of [dir,root]) {
+    const data = [{type:'session',cwd},{type:'assistant/message',data:{message:{content:[
+      {type:'reasoning',text:'private'}, {type:'text',text:'rollback rejected'}]}}}];
+    put(path.join(dir,'.dsh','sessions',slug,'session-'+path.basename(cwd),'session.v4.jsonl.zstd'),
+      z.zstdCompressSync(Buffer.from(data.map(x=>JSON.stringify(x)).join('\n'))));
+  }
+  assert.deepEqual(recall('dsh',root,'rollback',dir).matches.map(m=>m.excerpt),['rollback rejected']);
+});
+test('AGY recall requires a single matching workspace and strips request wrappers', t => {
+  let DatabaseSync;
+  try { ({ DatabaseSync } = require('node:sqlite')); } catch { return t.skip('No native SQLite'); }
+  const { root, dir } = workspace(t);
+  const base = path.join(dir,'.gemini','antigravity-cli');
+  fs.mkdirSync(base, {recursive:true});
+  const db = new DatabaseSync(path.join(base,'conversation_summaries.db'));
+  db.exec('CREATE TABLE conversation_summaries(conversation_id,workspace_uris,nesting_depth)');
+  for (const [i,paths] of [[root],[root,dir],[dir]].entries()) {
+    db.prepare('INSERT INTO conversation_summaries VALUES (?,?,0)').run('id'+i,JSON.stringify(paths.map(p=>pathToFileURL(p).href)));
+    put(path.join(base,'brain','id'+i,'.system_generated','logs','transcript.jsonl'),
+      JSON.stringify({type:'USER_INPUT',source:'USER_EXPLICIT',content:'<USER_REQUEST>rollback</USER_REQUEST>private'}));
+  }
+  db.close();
+  assert.deepEqual(recall('agy',root,'rollback',dir).matches.map(m=>m.excerpt),['rollback']);
+});
+
+const historyCli = require.resolve('../skills/understand/scripts/history.cjs');
+function mining(t, host) {
+  const { root, dir } = workspace(t);
+  const slug = root.replace(/[^a-zA-Z0-9]/g, '-');
+  function run(args, status = 0) {
+    const env = { ...process.env, HOME: dir, USERPROFILE: dir, UEV_HOME: path.join(dir, 'state') };
+    const r = spawnSync(process.execPath, [historyCli, args[0], host, ...args.slice(1)],
+      { cwd: root, encoding:'utf8', env });
+    assert.equal(r.status, status, r.stderr);
+    return status ? r.stderr : JSON.parse(r.stdout);
+  }
+  return { root, dir, slug, read: () => run(['read']),
+    ack: (b, status) => run(['ack', b.session, b.token], status) };
+}
+
+test('history only consumes delivered Claude inputs, survives edits and rollback', t => {
+  const { root, dir, slug, read, ack } = mining(t, 'claude');
+  const file = path.join(dir,'.claude','projects',slug,'id.jsonl');
+  const user = (uuid, text) => ({type:'user',turnOrigin:'human',sessionId:'id',cwd:root,uuid,message:{content:text}});
+  const first = user('1','private sentence');
+  const save = (...rows) => put(file, rows.map(r=>JSON.stringify(r)).join('\n'));
+  save(first, {...first,turnOrigin:'task_notification'}, {...first,cwd:dir}, {...first,isMeta:true});
+  const b = read().batches[0];
+  assert.equal(b.inputs.length,1);
+  assert.deepEqual(read().batches[0],b);
+  save(first,user('2','next'));
+  assert.equal(ack(b).acknowledged,1);
+  const next = read().batches[0];
+  assert.deepEqual(next.inputs.map(r=>r.text),['next']);
+  save(first,user('2','changed'));
+  assert.match(ack(next,1),/changed/);
+  const edited = read().batches[0];
+  assert.deepEqual(edited.inputs.map(r=>r.text),['changed']);
+  ack(edited);
+  save(first);
+  assert.deepEqual(read().batches,[]);
+  save(first,user('2','changed'),user('3','more'));
+  assert.deepEqual(read().batches[0].inputs.map(r=>r.id),['3']);
+  const state = path.join(dir,'state','history');
+  const fileName = fs.readdirSync(state,{recursive:true}).find(n=>n.endsWith('.json'));
+  assert.doesNotMatch(fs.readFileSync(path.join(state,fileName),'utf8'),/private sentence|changed/);
+});
+
+test('DSH history defers open turns and ignores injected messages', t => {
+  const zlib = require('node:zlib');
+  if (!zlib.zstdCompressSync) return t.skip('No native Zstd');
+  const { root, dir, slug, read, ack } = mining(t, 'dsh');
+  const file = path.join(dir,'.dsh','sessions','--'+slug.replace(/-+/g,'-').replace(/^-|-$/g,'')+'--','session-x','session.v4.jsonl.zstd');
+  const rows = [{type:'session',id:'session-x',cwd:root}];
+  const save = () => put(file,zlib.zstdCompressSync(Buffer.from(rows.map(r=>JSON.stringify(r)).join('\n'))));
+  for (const turn of [1,2]) {
+    rows.push({type:'turn/start',data:{turn}});
+    for (const kind of ['runtime-context','user']) rows.push({type:'user/message',seq:rows.length,data:{source:{kind},content:kind}});
+    save();
+    assert.deepEqual(read().batches,[]);
+    rows.push({type:'turn/end',data:{turn,reason:{kind:'completed'}}});
+    save();
+    const b = read().batches[0];
+    assert.deepEqual(b.inputs.map(r=>r.text),['user']);
+    ack(b);
+  }
+});
+
+test('AGY history isolates workspaces and merges mirrored step logs', t => {
+  let DatabaseSync;
+  try { ({DatabaseSync} = require('node:sqlite')); } catch { return t.skip('No native SQLite'); }
+  const { root, dir, read, ack } = mining(t,'agy');
+  const row = i => JSON.stringify({type:'USER_INPUT',source:'USER_EXPLICIT',status:'DONE',step_index:i,content:'<USER_REQUEST>hello</USER_REQUEST>hidden'});
+  let file;
+  for (const store of ['antigravity','antigravity-cli']) {
+    const base = path.join(dir,'.gemini',store);
+    fs.mkdirSync(base,{recursive:true});
+    const db = new DatabaseSync(path.join(base,'conversation_summaries.db'));
+    db.exec('CREATE TABLE conversation_summaries(conversation_id,workspace_uris,nesting_depth)');
+    for (const [id,p] of [['other',dir],['chat',root]]) {
+      db.prepare('INSERT INTO conversation_summaries VALUES (?,?,0)').run(id,JSON.stringify([pathToFileURL(p).href]));
+      file = path.join(base,'brain',id,'.system_generated','logs','transcript.jsonl');
+      put(file,row(0));
+    }
+    db.close();
+  }
+  const result = read();
+  assert.equal(result.batches.length,1);
+  assert.deepEqual(result.batches[0].inputs,[{id:0,text:'hello'}]);
+  ack(result.batches[0]);
+  put(file,row(0)+'\n'+row(8));
+  assert.deepEqual(read().batches[0].inputs,[{id:8,text:'hello'}]);
+});
+
+test('history paginates without advancing past the displayed batch', t => {
+  const { root, dir, slug, read, ack } = mining(t, 'claude');
+  const rows = Array.from({length:26}, (_,i) => JSON.stringify({
+    type:'user', turnOrigin:'human', sessionId:'id', cwd:root, uuid:String(i), message:{content:'repeat'}
+  }));
+  put(path.join(dir,'.claude','projects',slug,'id.jsonl'),rows.join('\n'));
+  const page = read();
+  assert.equal(page.more,true);
+  assert.equal(ack(page.batches[0]).acknowledged,25);
+  const last = read();
+  assert.equal(last.more,false);
+  assert.deepEqual(last.batches[0].inputs.map(r=>r.id),['25']);
+});

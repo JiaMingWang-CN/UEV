@@ -55,9 +55,9 @@ function makeHost() {
   return { ctx, rec };
 }
 
-async function preStep(rec, agent, turn, step) {
+async function preStep(rec, agent, turn, step, messages = []) {
   for (const listener of rec.listeners.get('agent/pre-step') || []) {
-    const decision = await listener({ agent, turn, step, signal: new AbortController().signal, messages: [] }, async () => ({ kind: 'enter', messages: [] }));
+    const decision = await listener({ agent, turn, step, signal: new AbortController().signal, messages }, async () => ({ kind: 'enter', messages: [] }));
     assert.equal(decision.kind, 'enter');
   }
 }
@@ -266,6 +266,23 @@ try {
     assert.equal(result.ok, false);
   });
 
+  await test('Project memory follows the active workspace and steers once after verification', async () => {
+    const main = agent('memory');
+    const section = rec.sections.find(s => s.name === 'uev:defaults');
+    cwdRef.cwd = repoA;
+    put(repoA, 'memory/build/MEMORY.md', '---\nname: build\ndescription: Build notes\n---\nPrivate body');
+    const context = section.text(main);
+    assert.match(context, /Build notes/);
+    assert.doesNotMatch(context, /Private body/);
+    for (const turn of [1, 2]) {
+      await preStep(rec, main, turn, 1, turn === 1 ? [{ role: 'user', content: [{ type: 'text', text: '同意，就这么做' }] }] : []);
+      const steer = await stopTurn(rec, main, turn);
+      assert.match(steer[0].content[0].text, /Check only project memory/);
+      assert.deepEqual(await stopTurn(rec, main, turn), []);
+    }
+    cwdRef.cwd = repoB;
+    assert.doesNotMatch(section.text(main), /Build notes/);
+  });
   console.log('PASSED', count, 'DSH tests');
 } finally {
   fs.rmSync(base, { recursive: true, force: true });

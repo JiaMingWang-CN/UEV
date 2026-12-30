@@ -135,7 +135,7 @@ export function apply(ctx, rawConfig = {}) {
         text: assembly => {
           const session = assembly?.session;
           if (!session || isSubagent({ session })) return '';
-          return defaultsText + '\n\n' + usageText(config);
+          return defaultsText + '\n\n' + usageText(config) + core.memory.context(sessionDirectory(ctx, session));
         },
       });
     });
@@ -196,7 +196,7 @@ export function apply(ctx, rawConfig = {}) {
         // DSH has no user-only notice channel. Re-arm the baseline, then ask the
         // model to relay the warning; any edits it makes while relaying still need
         // fresh verification at the next stop.
-        core.check.write(file, core.newTurn(sessionDirectory(ctx, session), { session: sessionId, turn }));
+        core.check.write(file, core.newTurn(sessionDirectory(ctx, session), { session: sessionId, turn, memoryReminded: true }));
         agent.steer(noticeMessage(outcome.warning + '\n请在回复中明确告知用户需要人工复核的风险与未验证范围。'));
         return;
       }

@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const check = require('../skills/verify/scripts/check.cjs');
+const memory = require('../skills/understand/scripts/memory.cjs');
 const cli = path.resolve(__dirname, '../skills/verify/scripts/check.cjs');
 const defaultsPath = path.resolve(__dirname, '../skills/understand/references/defaults.md');
 
@@ -91,13 +92,25 @@ async function finishTurn(file, options = {}) {
   const data = check.read(file);
   if (!data) return { action: 'allow', notice: missingNotice || undefined };
   const cleanup = () => { try { fs.rmSync(file, { force: true }); } catch {} };
+  const finish = result => {
+    if (!data.memoryReminded && !options.skipMemory && memory.context(data.cwd)) {
+      data.memoryReminded = true;
+      data.continuing = true;
+      check.write(file, data);
+      const script = require.resolve('../skills/understand/scripts/memory.cjs');
+      const alert = result.warning || result.terminated ? result.notice + '\n' : '';
+      return { action: 'block', reason: alert + 'Check only project memory for durable decisions, recurring pitfalls or outdated guidance. Ignore personal preferences and routine progress. Skip handled or declined updates. Propose specific changes once or finish silently. Only after approval, use node ' + JSON.stringify(script) + ' --help for edits.' };
+    }
+    cleanup();
+    return result;
+  };
   const entries = entriesOf(data);
   if (entries.length === 0) {
     // The directory was not a repository when the turn began; it may have been
     // initialized during the turn, which the original single-project logic caught.
     const target = data.dir || data.cwd;
     const p = target && fs.existsSync(target) ? check.project(target) : null;
-    if (!p) { cleanup(); return { action: 'allow' }; }
+    if (!p) return finish({ action: 'allow' });
     entries.push({ dir: p.dir, base: data.base || { head: '', files: {} }, policy: data.policy });
   }
 
@@ -116,9 +129,8 @@ async function finishTurn(file, options = {}) {
     if (base.id === scan.id) continue;
     const names = check.changed(p, base, scan);
     if (entry.policy && entry.policy !== bindingDigest(p)) {
-      cleanup();
       const notice = 'UEV 待复核。本轮更改了验收基线，不能据此证明原目标已达成。';
-      return { action: 'allow', notice, warning: notice };
+      return finish({ action: 'allow', notice, warning: notice });
     }
     const saved = check.binding(p);
     const sensitive = names.some(check.sensitive);
@@ -160,9 +172,8 @@ async function finishTurn(file, options = {}) {
   if (reasons.length) {
     const why = reasons.join(' ');
     if ((data.blocks || 0) >= maxBlocks) {
-      cleanup();
       const notice = 'UEV 未通过，终止自动重试。' + why;
-      return { action: 'allow', notice, terminated: true };
+      return finish({ action: 'allow', notice, terminated: true });
     }
     data.blocks = (data.blocks || 0) + 1;
     data.continuing = true;
@@ -173,9 +184,8 @@ async function finishTurn(file, options = {}) {
     };
   }
 
-  cleanup();
   const notice = [...notices, review].filter(Boolean).join(' ') || undefined;
-  return { action: 'allow', notice, ...(review ? { warning: review } : {}) };
+  return finish({ action: 'allow', notice, ...(review ? { warning: review } : {}) });
 }
 
-module.exports = { check, cli, defaults, turnFile, bindingDigest, capture, newTurn, trackProject, finishTurn };
+module.exports = { check, cli, defaults, memory, turnFile, bindingDigest, capture, newTurn, trackProject, finishTurn };

@@ -4,7 +4,7 @@ three small skills and a thin set of git-backed hooks for ai coding agents: **un
 
 **why:** fixing every agent mistake with more prose bloats context and still leaves the agent free to skip tests or treat "exit code 0" as proof. uev keeps instructions short (written in english, replying in plain simplified chinese by default) and moves enforcement into code. inspired by [`pstack`](https://github.com/cursor/plugins/tree/main/pstack), stripped down to zero npm dependencies.
 
-requires node.js 18+ and git. runs locally with no extra model service.
+requires node.js 18+ and git for core checks. use Node.js 24+ for history features across all three hosts. runs locally with no extra model service.
 
 ## install
 
@@ -21,7 +21,7 @@ third-party marketplaces don't auto-update; run `claude plugin update uev@uev` t
 
 ```bash
 claude --plugin-dir "/path/to/UEV"
-# or pass uev-claude-1.0.0.zip
+# or pass uev-claude-1.0.1.zip
 ```
 
 run `/hooks` to confirm all four hooks loaded.
@@ -36,11 +36,11 @@ node install.cjs --agy --force                              # update
 node install.cjs --agy "/path/to/project/.agents/plugins/uev" # workspace scope
 ```
 
-or extract `uev-antigravity-1.0.0.zip` into `~/.gemini/config/plugins/uev`.
+or extract `uev-antigravity-1.0.1.zip` into `~/.gemini/config/plugins/uev`.
 
 ### deepseek harness (dsh)
 
-requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.0.0.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
+requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.0.1.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
 
 installs as `uev-dsh`. start a new session: all three skills work as `/understand`, `/execute`, `/verify`, while the model-facing skill catalog lists only `execute` and `verify` (`understand` is manual-only); the host also gains the `uev_check` tool, the git guard, and turn-end verification. see [docs/DSH.md](./docs/DSH.md) for lifecycle, `uev_check`, config keys, and limits.
 
@@ -61,7 +61,7 @@ all three skill bodies share [`skills/understand/references/defaults.md`](./skil
 | skill | trigger | use it when |
 |---|---|---|
 | [`understand`](./skills/understand/SKILL.md) | manual only (`disable-model-invocation: true`) | mining authorized project history, filling gaps with brief multiple-choice questions, reflecting on corrections, incremental archaeology, or pruning stale rules into `<handle>-mode` and project checks. |
-| [`execute`](./skills/execute/SKILL.md) | auto or command | delivering changes (new builds, edits, bug fixes, migrations, refactors, perf work, experiments). reuses existing project patterns first and avoids duplicate controls or mutable leaks. |
+| [`execute`](./skills/execute/SKILL.md) | auto or command | deliver changes, resume work or [recall](#recall) earlier decisions in a specified project. |
 | [`verify`](./skills/verify/SKILL.md) | auto or command | reviewing the full diff before handoff, verifying real behavior from the true entry point, flagging removed/skipped/weakened tests, or building a missing repeatable check. |
 
 claude code prefixes commands as `/uev:understand`, `/uev:execute`, `/uev:verify`; dsh uses bare names (`/understand`, `/execute`, `/verify`). simple tasks stay with the main agent; complex work may delegate bounded slices. if you ask to keep work in the main agent only, delegation is disabled for that entire scope (including retries and review).
@@ -72,10 +72,10 @@ all three native adapters share [`hooks/core.cjs`](./hooks/core.cjs), [`hooks/po
 
 | claude code | antigravity | deepseek harness | role |
 |---|---|---|---|
-| `SessionStart` | `SessionStart` | system prompt section `uev:defaults` | loads shared defaults once per context (skips agy/dsh subagents). |
+| `SessionStart` | `SessionStart` | system prompt section `uev:defaults` | loads shared defaults and available project memory summaries (skips agy/dsh subagents). |
 | `UserPromptSubmit` | `PreInvocation` (`invocationNum === 0`) | `agent/pre-step` (step 1) | snapshots git baseline and passes checker path (agy preserves baseline across `Stop -> continue`; dsh tracks every repo visited in the turn). |
 | `PreToolUse` (`Bash\|PowerShell`) | `PreToolUse` (`run_command`) | `tools.guard` (`bash`, `pwsh`, `terminal_send`) | blocks direct destructive git calls (`push --force`, `reset --hard`, `clean -f`); allows simple dry runs. fails closed (including subagents). |
-| `Stop` | `Stop` (`decision: "continue"`) | `agent/turn-stopping` + `agent.steer` | blocks premature completion without valid evidence, auto-reruns bound checks, flags test removals/skips/weakened assertions, skips subagents, and stops with a warning after repeated failures. |
+| `Stop` | `Stop` (`decision: "continue"`) | `agent/turn-stopping` + `agent.steer` | checks evidence, reruns bound checks, flags weakened tests and warns after repeated failures. requests one project memory review per main-agent turn when enabled. |
 
 ### flat TAP evidence, not exit code 0
 
@@ -93,25 +93,62 @@ replace `CHECK` with the absolute path to `skills/verify/scripts/check.cjs`. bin
 
 ### state and limits
 
-- state lives outside the repo in `~/.uev/` (override with an absolute `UEV_HOME`). command output is not stored; free-form arguments are masked in summaries.
+- verification state and learning progress live in `~/.uev/` (override with an absolute `UEV_HOME`). project memory lives inside the project under `memory/`. command output is not stored and free-form arguments are masked in summaries.
 - turn-start scans use metadata for untracked files over 10 MiB; formal checks, `status`, and before/after proofs always hash file contents.
 - markdown-only edits skip unbound checks unless test/verification files are touched.
-- in dsh, successful verification and missing-baseline notices go to the Host log only; the model is steered only on failure or pending review.
+- in dsh, successful verification and missing-baseline notices go to the host log. project memory can request a review even when verification succeeds.
 - local hooks catch laziness, not determined bypasses or semantic bugs. protect critical releases with independent ci.
 
 ## make it yours
 
 run `/uev:understand` (or `/understand` in dsh) manually—never on every routine task.
 
-- with no extra instruction, it checks existing state read-only and shows a 5-step menu (mine history, fill gaps, reflect session, incremental archaeology, audit & prune) with one recommendation.
-- on first creation, it **always asks for your handle/name** and defaults to your user-level global skills dir (`~/.claude/skills/`, `~/.dsh/skills/`, or `~/.gemini/config/skills/`), so `/<handle>-mode <task>` works in any project.
-- repeat runs mine only history since the last update, require patterns across 2+ time slices, fill gaps with 1–2 short multiple-choice rounds, and show a draft before writing.
+- with no extra instruction, it checks both scopes. existing project memories go straight to organization. otherwise it offers a 5-step menu (mine history, fill gaps, reflect session, incremental archaeology, audit & prune).
+- on first creation of personal mode, it **always asks for your handle/name** and defaults to your user-level global skills dir (`~/.claude/skills/`, `~/.dsh/skills/`, or `~/.gemini/config/skills/`), so `/<handle>-mode <task>` works in any project.
+- inferred preferences need repeated evidence. explicit decisions can stand alone. review separate personal and project proposals before saving. only manual understand manages personal mode.
 - project-specific mistakes route by leverage: architecture first, then types/lint/tests, then project rules (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`), and personal preferences last.
+
+## incremental learning
+
+Ask understand to mine history or run incremental archaeology. Both use [history.cjs](./skills/understand/scripts/history.cjs) within the authorized project and host, optionally limited to one session. The first run can include all eligible user inputs in scope. Later runs skip analyzed inputs while picking up additions and edits, even in old sessions. For example, after 20 inputs have been analyzed, appending three and editing one returns four inputs.
+
+The agent reads batches with `read HOST [SESSION]` and confirms each fully analyzed batch with `ack HOST SESSION TOKEN`. An interrupted or partial batch stays pending. A completed batch counts even if no rule changes or you decline the proposed edit. If the batch changes before confirmation, read it again. Progress is independent of project memory (Beta). Recall, current-session reflection and Stop reminders never advance it.
+
+`~/.uev/history/` (or `UEV_HOME/history/`) stores fingerprints of message IDs and text, separated by project root, host and session. It stores no transcript copies. Claude requires human origin metadata. DSH uses completed turns from v4 Zstd logs. AGY checks both Antigravity stores for readable, completed user steps using SQLite. Missing or unreadable logs and files over 64 MiB can leave gaps.
+
+## project memory (Beta)
+
+Use understand to review or start project memory. The first approved topic enables automatic summaries. No valid topics means no injection or reminders. An unrelated `memory/` directory is left alone. Files live in the Git worktree root (outside Git, use the working directory), so check what you share before committing.
+
+Keep one subject per `memory/<name>/MEMORY.md`. Use two single-line frontmatter fields and a concise body. Link optional `references/` only for essential detail.
+
+```markdown
+---
+name: build
+description: Read when changing build dependencies.
+---
+Keep the build offline so clean installs work in isolated environments.
+```
+
+Native hooks inject names and summaries only, using a 4 KiB budget with an overflow notice. Read relevant bodies on demand. The CLI limits names to 64 kebab-case characters, summaries to 160 characters and bodies to 1,800 characters. Run `node skills/understand/scripts/memory.cjs list` or `--help` for the reviewed revision and edit commands. Delete refuses topics with supporting files. Approval and semantic organization depend on the agent. The script checks structure and stale revisions.
+
+With project memory enabled, each main-agent turn requests one extra model step after verification, regardless of wording. The model decides whether to propose a project-only update for approval or finish silently. Hooks never write memories. DSH uses the defaults section for loading and the enforcement lifecycle for reminders.
+
+## recall
+
+Execute checks current context first. For missing history it can search the requested project, including a different explicitly identified project. Example from the plugin root:
+
+```bash
+node skills/execute/scripts/recall.cjs claude "/path/to/project" "rollback"
+```
+
+Read-only literal search returns up to 12 excerpts (3 per session). Default local stores only. Claude reads project JSONL, DSH v4 needs native Node zstd and AGY CLI needs Node SQLite plus a single-workspace transcript. Use a recent Node with these built-ins for all three. Unsupported layouts, sessions over 64 MiB, missing transcripts or mismatched working directories can leave gaps. Check the original evidence before resuming.
 
 ## self-check
 
 ```bash
-node tests/check.cjs     # 41 tests in this repo (includes the 11-test dsh suite when tests/dsh.mjs is present)
+node tests/check.cjs     # includes the simulated DSH suite when present
+node --test --test-reporter=tap tests/memory.cjs # project memory, hooks, recall and incremental learning
 node tests/dsh.mjs       # dsh bundle suite only (ships in the uev-dsh archive)
 python scripts/package.py # rebuilds all four archives into dist/
 ```

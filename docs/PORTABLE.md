@@ -1,4 +1,4 @@
-# uev 1.0.0 · portable agent skills
+# uev 1.0.1 · portable agent skills
 
 three standalone markdown skills (`understand`, `execute`, `verify`) sharing `skills/understand/references/defaults.md`. works on any host that reads markdown skills—if you already use a native adapter (claude code, antigravity, or deepseek harness), don't install this portable copy twice.
 
@@ -17,6 +17,16 @@ node install.cjs "/path/to/project/.agents/skills"
 if your host lacks automatic skill discovery, add this line to your project rules:
 
 > Read .agents/skills/understand/references/defaults.md once per context. Use execute for delivery and verify for acceptance. Run understand only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only.
+
+## optional memory and recall
+
+Portable skills have no lifecycle hooks. Use understand to review project memory manually. Read relevant `memory/<name>/MEMORY.md` topics on demand. Run `node skills/understand/scripts/memory.cjs --help` from the unpacked bundle for edit syntax. Execute can use scoped host history or `skills/execute/scripts/recall.cjs` for local Claude Code, AGY CLI (Node SQLite) and DSH v4 (Node zstd) histories.
+
+### incremental learning
+
+Ask understand to mine authorized history for the current project and host. Use Node.js 24+ for all three supported stores. Keep the three skill folders together because `understand/scripts/history.cjs` uses the Execute and Verify helpers.
+
+The agent acknowledges each fully analyzed batch, even if no edits follow. New or edited user inputs in older sessions remain eligible. Incomplete batches can be retried. Only fingerprints are saved under `~/.uev/history/` (or `UEV_HOME/history/`), separated by project, host and session. Recall and current-session reflection leave progress unchanged. No project memory setup is required.
 
 ## optional checker
 

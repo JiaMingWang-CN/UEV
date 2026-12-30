@@ -97,7 +97,7 @@ async function runGate(input) {
     const usage = isAgy
       ? 'Use the execute skill for delivery and the verify skill for acceptance. Run the understand skill only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.'
       : 'Use uev:execute for delivery and uev:verify for acceptance. Run uev:understand only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.';
-    injectContext(core.defaults() + '\n\n' + usage);
+    injectContext(core.defaults() + '\n\n' + usage + core.memory.context(cwd));
   }
 
   function begin() {
@@ -147,6 +147,7 @@ async function runGate(input) {
       }
     }
     const outcome = await core.finishTurn(file, {
+      skipMemory: Boolean(input.agent_id),
       missingNotice: isAgy ? '' : 'UEV 未获取本轮起点，未自动验收。',
       runBound: (p, argv) => check.run(p, argv, true),
     });
