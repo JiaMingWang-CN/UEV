@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "UEV workflow",
+    "description": "Adds the understand, execute and verify skills, the uev_check acceptance tool, a destructive-Git guard, and turn-end verification for Git worktree changes. Run /understand manually and bind a trusted check only with explicit approval; runtime notices are in Simplified Chinese and successful auto-checks are logged on the Host only.",
+    "detail": "docs/DSH.md"
+  }
+}

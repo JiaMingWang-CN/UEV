@@ -1,92 +1,196 @@
 'use strict';
-const fs=require('node:fs'), path=require('node:path');
-const check=require('../skills/verify/scripts/check.cjs');
-const cli=path.resolve(__dirname,'../skills/verify/scripts/check.cjs');
-const input=JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,''));
-const event=input.hook_event_name;
-const output=x=>console.log(JSON.stringify(x));
-const file=path.join(check.home,'turns',check.digest(input.session_id || input.cwd)+'.json');
+const fs = require('node:fs'), path = require('node:path');
+const check = require('../skills/verify/scripts/check.cjs');
+const core = require('./core.cjs');
+const policy = require('./policy.cjs');
+const cli = core.cli;
+const output = x => process.stdout.write(JSON.stringify(x) + '\n');
 
-function protect(command) {
-  // Deliberately limited to direct destructive Git invocations. Not a shell parser.
-  const risky=/(?:^|[;&|\r\n])\s*git(?:\.exe)?\s+(?:push\b[^\r\n;&|]*\s(?:--force(?:-with-lease)?(?:=\S+)?|-f|\+\S+)(?=\s|$|[;&|])|reset\b[^\r\n;&|]*\s--hard\b|clean\b[^\r\n;&|]*\s(?:--force|-[a-zA-Z]*f[a-zA-Z]*)\b)/i;
-  const blocked=command.split(/[;&|\r\n]/).some(part=>{
-    if (!risky.test(part)) return false;
-    // Only exempt standalone flags before the path separator in simple previews.
-    const flags=part.split(/\s+--(?:\s|$)/,1)[0].trim().split(/\s+/);
-    if (flags[1]==='reset' || /['"$\x60\\]/.test(part)) return true;
-    return !flags.some(arg=>arg==='--dry-run'||arg==='-n'||(flags[1]==='clean'&&/^-[dfinqxX]*n[dfinqxX]*$/.test(arg)));
+function readStdin(timeoutMs = 1500) {
+  return new Promise(resolve => {
+    const chunks = [];
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      process.stdin.pause();
+      if (typeof process.stdin.unref === 'function') process.stdin.unref();
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    timer.unref();
+    process.stdin.on('data', chunk => {
+      if (settled) return;
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk);
+      const text = Buffer.concat(chunks).toString('utf8').replace(/^\uFEFF/, '').trim();
+      if (text.startsWith('{') && text.endsWith('}')) {
+        try {
+          JSON.parse(text);
+          finish();
+        } catch {}
+      }
+    });
+    process.stdin.on('end', finish);
+    process.stdin.on('error', finish);
   });
-  if (blocked) output({hookSpecificOutput:{hookEventName:event,permissionDecision:'deny',
-    permissionDecisionReason:'UEV 拦截了可能覆盖历史或丢弃文件的 Git 操作。保留现场，说明影响，不要换命令绕过。'}});
 }
-function start() {
-  const defaults=fs.readFileSync(path.join(__dirname,'../skills/understand/references/defaults.md'),'utf8').trim();
-  const usage='Use uev:execute for delivery and uev:verify for acceptance. Run uev:understand only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.';
-  output({hookSpecificOutput:{hookEventName:event,additionalContext:defaults+'\n\n'+usage}});
-}
-function begin() {
-  const p=check.project(input.cwd);
-  const data={cwd:input.cwd, dir:p?.dir, start:Date.now(), blocks:0, base:p?check.snapshot(p,true):null,
-    policy:p?check.digest(JSON.stringify(check.read(p.binding))):null};
-  check.write(file,data);
-  if (p) output({hookSpecificOutput:{hookEventName:event,additionalContext:'UEV checker '+JSON.stringify(cli)}});
-}
-function fail(data,why) {
-  if (data.blocks>=2) {
-    fs.rmSync(file,{force:true});
-    output({systemMessage:'UEV 未通过，终止自动重试。'+why});
-    return;
-  }
-  data.blocks++; check.write(file,data);
-  output({decision:'block',reason:'UEV 未通过。'+why+' 不要跳过或放宽检查。若用户要求暂停、条件不具备或已无法推进，请明确报告未验证和阻塞原因。'});
-}
-function stop() {
-  const data=check.read(file);
-  if (!data) return output({systemMessage:'UEV 未获取本轮起点，未自动验收。'});
-  const p=check.project(data.dir||data.cwd);
-  const done=()=>fs.rmSync(file,{force:true});
-  if (!p && !data.dir) return done();
-  if (!p || (data.dir&&data.dir!==p.dir)) return fail(data,'原工作树不可用。');
-  const scan=check.snapshot(p,true);
-  if (data.base?.id===scan.id) return done();
-  const names=check.changed(p,data.base||{head:'',files:{}},scan);
-  if(data.policy && data.policy!==check.digest(JSON.stringify(check.read(p.binding)))) {
-    done();
-    return output({systemMessage:'UEV 待复核。本轮更改了验收基线，不能据此证明原目标已达成。'});
-  }
-  const saved=check.binding(p);
-  const sensitive=names.some(check.sensitive);
-  if (!saved && !sensitive && names.length && names.every(x=>/\.(md|rst)$/i.test(x))) return done();
-  const caution=sensitive?'本轮涉及测试或验收文件，请核对删测、跳过和放宽断言。':'';
-  const snap=scan.partial ? check.snapshot(p) : scan;
-  let evidence=check.evidence(p,snap,data.start);
-  if (!evidence) {
-    if (!saved) return fail(data,caution+'缺少当前版本的完整测试报告。请运行 node '+JSON.stringify(cli)+' run -- <实际测试命令及平铺 TAP 参数>。不支持时说明未自动验证的范围。');
-    try { check.run(p,saved.argv,true); }
-    catch(e) {return fail(data,caution+e.message+' 运行 node '+JSON.stringify(cli)+' run 查看输出。');}
-    evidence=check.evidence(p,snap,data.start);
-    if (!evidence) return fail(data,'运行过程中版本或登记信息变化，请重新核验。');
-  }
-  if (sensitive && check.testRisk(p,data.base?.head,names)) {
-    const why='可能有测试删除、新增跳过、断言变更或检查范围不完整，需人工复核。';
-    if(data.warned!==snap.id) {
-      data.warned=snap.id;
-      return fail(data,why+' 核对原需求与变更，恢复无理由削弱的覆盖。');
+
+function resolveCwd(input, isAgy) {
+  const candidates = [];
+  if (typeof input.cwd === 'string' && input.cwd.trim()) candidates.push(input.cwd.trim());
+  if (isAgy && Array.isArray(input.workspacePaths)) {
+    for (const item of input.workspacePaths) {
+      if (typeof item === 'string' && item.trim()) candidates.push(item.trim());
     }
-    done();
-    return output({systemMessage:'⚠️ UEV 待复核 · '+snap.id.slice(0,12)+'。'+why});
   }
-  done();
-  output({systemMessage:'UEV '+evidence+' · '+snap.id.slice(0,12)+'。'+caution});
+  for (const item of candidates) {
+    const resolved = path.resolve(item);
+    if (fs.existsSync(resolved)) return resolved;
+  }
+  return '';
 }
-try {
-  if (event==='SessionStart') start();
-  else if (event==='PreToolUse') protect(input.tool_input?.command||'');
-  else if (event==='UserPromptSubmit') begin();
-  else if (event==='Stop') stop();
-} catch(e) {
-  if(event==='PreToolUse') {console.error(e.message);process.exitCode=2;}
-  else if(event==='Stop'&&!input.stop_hook_active) output({decision:'block',reason:'UEV 检查出错，不能确认完成。'+e.message});
-  else output({systemMessage:'UEV 自动检查不可用。'+e.message});
+
+function isSubagent(input) {
+  const convId = typeof input.conversationId === 'string' ? input.conversationId.trim() : '';
+  if (!convId) return false;
+  const rootId = typeof input.rootConversationId === 'string' ? input.rootConversationId.trim() : '';
+  const parentId = typeof input.parentConversationId === 'string' ? input.parentConversationId.trim() : '';
+  return Boolean((rootId && rootId !== convId) || (parentId && parentId !== convId));
 }
+
+async function runGate(input) {
+  const isAgy = typeof input.hookEventName === 'string' && !input.hook_event_name;
+  const event = isAgy ? input.hookEventName : input.hook_event_name;
+  const sessionId = isAgy ? input.conversationId : input.session_id;
+  const cwd = resolveCwd(input, isAgy);
+  const file = core.turnFile(sessionId, cwd);
+
+  const injectContext = text => {
+    if (isAgy) output({ injectSteps: [{ systemMessage: { systemMessage: text } }] });
+    else output({ hookSpecificOutput: { hookEventName: event, additionalContext: text } });
+  };
+  const stopBlock = reason => {
+    if (isAgy) output({ decision: 'continue', reason });
+    else output({ decision: 'block', reason });
+  };
+  const stopAllow = notice => {
+    if (isAgy) output(notice ? { decision: 'allow', reason: notice } : { decision: 'allow' });
+    else if (notice) output({ systemMessage: notice });
+  };
+
+  function protect(command) {
+    if (!policy.blocks(command)) {
+      if (isAgy) output({ decision: 'allow' });
+      return;
+    }
+    const reason = 'UEV 拦截了可能覆盖历史或丢弃文件的 Git 操作。保留现场，说明影响，不要换命令绕过。';
+    if (isAgy) output({ decision: 'deny', reason });
+    else output({ hookSpecificOutput: { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: reason } });
+  }
+
+  function start() {
+    if (isAgy && isSubagent(input)) {
+      output({});
+      return;
+    }
+    const usage = isAgy
+      ? 'Use the execute skill for delivery and the verify skill for acceptance. Run the understand skill only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.'
+      : 'Use uev:execute for delivery and uev:verify for acceptance. Run uev:understand only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.';
+    injectContext(core.defaults() + '\n\n' + usage);
+  }
+
+  function begin() {
+    if (isAgy) {
+      if (isSubagent(input)) {
+        output({});
+        return;
+      }
+      if (Number(input.invocationNum || 0) > 0) {
+        output({});
+        return;
+      }
+      const existing = check.read(file);
+      const userText = typeof input.lastUserInput === 'string' ? input.lastUserInput : '';
+      if (existing?.continuing && existing.lastUserInput === userText) {
+        existing.continuing = false;
+        check.write(file, existing);
+        output({});
+        return;
+      }
+    }
+    const data = core.newTurn(cwd, { lastUserInput: typeof input.lastUserInput === 'string' ? input.lastUserInput : '' });
+    check.write(file, data);
+    if (data.dir) injectContext('UEV checker ' + JSON.stringify(cli));
+    else if (isAgy) output({});
+  }
+
+  async function stop() {
+    if (isAgy) {
+      if (isSubagent(input)) {
+        output({ decision: 'allow' });
+        return;
+      }
+      if (input.terminationReason && input.terminationReason !== 'NO_TOOL_CALL') {
+        fs.rmSync(file, { force: true });
+        output({ decision: 'allow' });
+        return;
+      }
+      if (input.fullyIdle === false) {
+        const pending = check.read(file);
+        if (pending) {
+          pending.continuing = true;
+          check.write(file, pending);
+        }
+        output({ decision: 'allow' });
+        return;
+      }
+    }
+    const outcome = await core.finishTurn(file, {
+      missingNotice: isAgy ? '' : 'UEV 未获取本轮起点，未自动验收。',
+      runBound: (p, argv) => check.run(p, argv, true),
+    });
+    if (outcome.action === 'block') stopBlock(outcome.reason);
+    else stopAllow(outcome.notice);
+  }
+
+  try {
+    if (event === 'SessionStart') start();
+    else if (event === 'PreToolUse') {
+      if (isAgy && input.toolCall?.name && input.toolCall.name !== 'run_command') {
+        output({ decision: 'allow' });
+        return;
+      }
+      const rawCmd = isAgy
+        ? (input.toolCall?.args?.CommandLine ?? input.toolCall?.args?.command ?? '')
+        : (input.tool_input?.command ?? '');
+      protect(typeof rawCmd === 'string' ? rawCmd : '');
+    } else if (event === 'UserPromptSubmit' || event === 'PreInvocation') begin();
+    else if (event === 'Stop') await stop();
+  } catch (e) {
+    if (event === 'PreToolUse') {
+      if (isAgy) output({ decision: 'deny', reason: 'UEV 安全检查出错，已拦截该命令。' + e.message });
+      else { console.error(e.message); process.exitCode = 2; }
+    } else if (event === 'Stop' && !input.stop_hook_active && !input.continuationActive) {
+      stopBlock('UEV 检查出错，不能确认完成。' + e.message);
+    } else if (event === 'Stop') {
+      stopAllow('UEV 自动检查不可用。' + e.message);
+    } else if (isAgy) {
+      output({});
+    } else {
+      output({ systemMessage: 'UEV 自动检查不可用。' + e.message });
+    }
+  }
+}
+
+async function main() {
+  const raw = (await readStdin()).replace(/^\uFEFF/, '').trim();
+  if (!raw) return;
+  const input = JSON.parse(raw);
+  await runGate(input);
+}
+
+main().catch(e => {
+  console.error(e.message);
+  process.exitCode = 1;
+});

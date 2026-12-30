@@ -43,13 +43,21 @@ try {
     assert.match(understand,/always ask the user what name\/handle/);
     assert.match(understand,/user-level global skills directory.*~\/\.claude\/skills\//);
     const rootManifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../plugin.json'),'utf8'));
-    const claudeManifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../.claude-plugin/plugin.json'),'utf8'));
-    assert.deepEqual(rootManifest,claudeManifest);
-    const marketplace=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../.claude-plugin/marketplace.json'),'utf8'));
-    assert.equal(marketplace.plugins[0]?.name,rootManifest.name);
-    assert.equal(marketplace.plugins[0]?.source,'./');
+    const claudeManifestPath=path.resolve(__dirname,'../.claude-plugin/plugin.json');
+    if(fs.existsSync(claudeManifestPath)){
+      const claudeManifest=JSON.parse(fs.readFileSync(claudeManifestPath,'utf8'));
+      assert.deepEqual(rootManifest,claudeManifest);
+    }
+    const marketplacePath=path.resolve(__dirname,'../.claude-plugin/marketplace.json');
+    if(fs.existsSync(marketplacePath)){
+      const marketplace=JSON.parse(fs.readFileSync(marketplacePath,'utf8'));
+      assert.equal(marketplace.plugins[0]?.name,rootManifest.name);
+      assert.equal(marketplace.plugins[0]?.source,'./');
+    }
     assert.match(fs.readFileSync(path.resolve(__dirname,'../LICENSE'),'utf8'),/LicenseRef-MITNC-1\.1/);
-    assert.ok(fs.existsSync(path.resolve(__dirname,'../docs/PORTABLE.md')));
+    if(fs.existsSync(path.resolve(__dirname,'../docs'))){
+      assert.ok(fs.existsSync(path.resolve(__dirname,'../docs/PORTABLE.md')));
+    }
   });
   test('Non-Git discussion',()=>{begin();assert.deepEqual(stop(),{});});
   test('New repository and unborn HEAD',()=>{
@@ -214,4 +222,136 @@ try {
       assert.deepEqual(hook('PreToolUse',{tool_input:{command}}),{});
     assert.equal(hook('PreToolUse',{tool_input:{command:'git clean -fd --dry-run && git reset --hard'}}).hookSpecificOutput.permissionDecision,'deny');
   });
+  const agyHook=(event,extra={})=>JSON.parse(run(process.execPath,[hooks],JSON.stringify({
+    conversationId:'agy-conv-1',cwd:dir,workspacePaths:[dir],hookEventName:event,...extra
+  }))||'{}');
+  if(fs.existsSync(path.resolve(__dirname,'../hooks.json'))){
+    test('AGY root hooks.json schema and real shell execution',()=>{
+      const repoRoot=path.resolve(__dirname,'..');
+      const cfg=JSON.parse(fs.readFileSync(path.join(repoRoot,'hooks.json'),'utf8'));
+      assert.ok(cfg.uev);
+      assert.equal(cfg.uev.SessionStart[0].type,'command');
+      assert.equal(cfg.uev.PreInvocation[0].type,'command');
+      assert.equal(cfg.uev.PreToolUse[0].matcher,'run_command');
+      assert.equal(cfg.uev.Stop[0].type,'command');
+      const cmdStr=cfg.uev.SessionStart[0].command;
+      const shell=process.platform==='win32'?['cmd.exe',['/d','/c',cmdStr]]:['sh',['-c',cmdStr]];
+      const r=spawnSync(shell[0],shell[1],{
+        cwd:repoRoot,
+        env,
+        input:JSON.stringify({conversationId:'agy-shell',cwd:dir,workspacePaths:[dir],hookEventName:'SessionStart'}),
+        encoding:'utf8',
+        timeout:20000
+      });
+      assert.equal(r.status,0,r.stderr+r.stdout);
+      const parsed=JSON.parse(r.stdout.trim());
+      assert.deepEqual(Object.keys(parsed),['injectSteps']);
+    });
+  }
+  test('AGY SessionStart uses strict protojson and skips subagents',()=>{
+    const out=agyHook('SessionStart');
+    assert.deepEqual(Object.keys(out),['injectSteps']);
+    const defaults=fs.readFileSync(path.resolve(__dirname,'../skills/understand/references/defaults.md'),'utf8').trim();
+    assert.ok(out.injectSteps[0].systemMessage.systemMessage.includes(defaults));
+    assert.doesNotMatch(out.injectSteps[0].systemMessage.systemMessage,/uev:execute/);
+    assert.deepEqual(agyHook('SessionStart',{parentConversationId:'parent-1'}),{});
+  });
+  test('AGY PreInvocation gates on invocationNum 0, skips subagents and empty workspace',()=>{
+    const out0=agyHook('PreInvocation',{invocationNum:0,lastUserInput:'edit a'});
+    assert.deepEqual(Object.keys(out0),['injectSteps']);
+    assert.equal(out0.injectSteps[0].systemMessage.systemMessage,'UEV checker '+JSON.stringify(script));
+    const outOmitted=agyHook('PreInvocation',{lastUserInput:'edit b'});
+    assert.deepEqual(Object.keys(outOmitted),['injectSteps']);
+    assert.deepEqual(agyHook('PreInvocation',{invocationNum:1,lastUserInput:'edit b'}),{});
+    assert.deepEqual(agyHook('PreInvocation',{parentConversationId:'parent-1',invocationNum:0}),{});
+    const emptyWs=JSON.parse(run(process.execPath,[hooks],JSON.stringify({
+      conversationId:'agy-empty',cwd:'',workspacePaths:[],hookEventName:'PreInvocation',invocationNum:0
+    }))||'{}');
+    assert.deepEqual(emptyWs,{});
+  });
+  test('AGY PreToolUse enforces git guard including subagents and ignores other tools',()=>{
+    for(const cmdStr of ['git push origin main --force','git reset --hard HEAD','git clean -fd']){
+      const out=agyHook('PreToolUse',{toolCall:{name:'run_command',args:{CommandLine:cmdStr}}});
+      assert.equal(out.decision,'deny');
+      assert.ok(out.reason);
+    }
+    const subDeny=agyHook('PreToolUse',{
+      rootConversationId:'root-1',
+      toolCall:{name:'run_command',args:{CommandLine:'git reset --hard'}}
+    });
+    assert.equal(subDeny.decision,'deny');
+    assert.deepEqual(agyHook('PreToolUse',{toolCall:{name:'run_command',args:{CommandLine:'git status'}}}),{decision:'allow'});
+    assert.deepEqual(agyHook('PreToolUse',{toolCall:{name:'run_command',args:{CommandLine:'git clean -fd --dry-run'}}}),{decision:'allow'});
+    assert.deepEqual(agyHook('PreToolUse',{toolCall:{name:'read_file',args:{Path:'README.md'}}}),{decision:'allow'});
+  });
+  test('AGY Stop lifecycle, continuation preservation, terminationReason, fullyIdle and subagent skip',()=>{
+    const id='agy-stop-1';
+    const call=(event,extra={})=>agyHook(event,{conversationId:id,lastUserInput:'fix it',...extra});
+    call('PreInvocation',{invocationNum:0});
+    assert.deepEqual(call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true}),{decision:'allow'});
+    call('PreInvocation',{invocationNum:0});
+    put('a.js','agy-1');
+    const c1=call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true});
+    assert.equal(c1.decision,'continue');
+    assert.match(c1.reason,/缺少当前版本的完整测试报告/);
+    // Re-entry with invocationNum: 0 and same lastUserInput must preserve baseline and blocks
+    assert.deepEqual(call('PreInvocation',{invocationNum:0}),{});
+    assert.equal(call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true}).decision,'continue');
+    const c3=call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true});
+    assert.equal(c3.decision,'allow');
+    assert.match(c3.reason,/未通过/);
+    // Manual proof -> allow with notice
+    call('PreInvocation',{invocationNum:0});
+    put('a.js','agy-2');
+    cli(cmd('run'));
+    const ok=call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true});
+    assert.equal(ok.decision,'allow');
+    assert.match(ok.reason,/临时报告/);
+    // Bound check fail -> continue -> fix -> allow
+    cli(cmd('bind'));
+    call('PreInvocation',{invocationNum:0});
+    put('value.txt','bad');
+    assert.equal(call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true}).decision,'continue');
+    put('value.txt','ok');
+    put('a.js','agy-3');
+    const boundOk=call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true});
+    assert.equal(boundOk.decision,'allow');
+    assert.match(boundOk.reason,/已登记检查通过/);
+    cli(['unbind']);
+    // Subagent stop always allows even with dirty worktree
+    assert.deepEqual(agyHook('Stop',{conversationId:'agy-sub',rootConversationId:id,terminationReason:'NO_TOOL_CALL',fullyIdle:true}),{decision:'allow'});
+    // fullyIdle: false keeps baseline across wakeup until final Stop
+    call('PreInvocation',{invocationNum:0,lastUserInput:'bg task'});
+    put('a.js','agy-bg');
+    assert.deepEqual(call('Stop',{lastUserInput:'bg task',terminationReason:'NO_TOOL_CALL',fullyIdle:false}),{decision:'allow'});
+    assert.deepEqual(call('PreInvocation',{lastUserInput:'bg task',invocationNum:0}),{});
+    assert.equal(call('Stop',{lastUserInput:'bg task',terminationReason:'NO_TOOL_CALL',fullyIdle:true}).decision,'continue');
+    // USER_CANCELED and ERROR allow and clear turn state
+    assert.deepEqual(call('Stop',{lastUserInput:'bg task',terminationReason:'USER_CANCELED',fullyIdle:true}),{decision:'allow'});
+    call('PreInvocation',{invocationNum:0,lastUserInput:'err task'});
+    put('a.js','agy-err');
+    assert.deepEqual(call('Stop',{lastUserInput:'err task',terminationReason:'ERROR',fullyIdle:true}),{decision:'allow'});
+  });
+  if(fs.existsSync(path.resolve(__dirname,'../install.cjs'))){
+    test('install.cjs --agy installs native plugin, protects existing dir and updates with --force',()=>{
+      const installer=path.resolve(__dirname,'../install.cjs');
+      const target=path.join(base,'agy-plugin-uev');
+      run(process.execPath,[installer,'--agy',target]);
+      for(const rel of ['plugin.json','hooks.json','hooks/gate.cjs','hooks/core.cjs','hooks/policy.cjs','skills/understand/SKILL.md','skills/execute/SKILL.md','skills/verify/SKILL.md']){
+        assert.ok(fs.existsSync(path.join(target,rel)),'missing '+rel);
+      }
+      assert.equal(fs.existsSync(path.join(target,'hooks/hooks.json')),false);
+      assert.match(run(process.execPath,[installer,'--agy',target],undefined,1),/已存在/);
+      run(process.execPath,[installer,'--agy','--force',target]);
+      assert.ok(fs.existsSync(path.join(target,'hooks.json')));
+    });
+  }
+  const dshSuite=path.resolve(__dirname,'dsh.mjs');
+  if(fs.existsSync(dshSuite)){
+    test('DSH bundle passes its simulated-host suite',()=>{
+      const r=spawnSync(process.execPath,[dshSuite],{encoding:'utf8',timeout:120000,env});
+      assert.equal(r.status,0,(r.error?.message||'')+r.stdout+r.stderr);
+      assert.match(r.stdout,/PASSED \d+ DSH tests/);
+    });
+  }
 }finally{fs.rmSync(base,{recursive:true,force:true});}

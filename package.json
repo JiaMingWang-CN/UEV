@@ -1,0 +1,39 @@
+{
+  "name": "uev-dsh",
+  "version": "1.0.0",
+  "description": "UEV (Understand, Execute, Verify) Host bundle for DeepSeek Harness: skills, checker tool, destructive-Git guard and turn-end verification.",
+  "type": "module",
+  "license": "LicenseRef-MITNC-1.1",
+  "author": {
+    "name": "wjm"
+  },
+  "homepage": "https://github.com/JiaMingWang-CN/UEV",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JiaMingWang-CN/UEV.git"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "dsh": "^0.4.1-alpha.1"
+  },
+  "exports": {
+    ".": "./dsh/index.js",
+    "./locale/*.json": "./dsh/locale/*.json",
+    "./icon": "./dsh/icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dsh",
+    "skills",
+    "hooks/core.cjs",
+    "hooks/policy.cjs",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./dsh/cordis.patch.yml"
+    }
+  }
+}

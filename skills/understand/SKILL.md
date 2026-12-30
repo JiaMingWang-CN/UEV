@@ -13,7 +13,7 @@ Run only when the user explicitly invokes this skill. Never run it automatically
 ## Entry dispatch
 
 - **With a specific instruction** (e.g. mine history, fill gaps, reflect, incremental archaeology, audit/prune, or natural phrasing): run only that narrowest step without showing the menu.
-- **With no specific instruction** (just `/uev:understand` or `understand`): first inspect the current state read-only—whether a personal `<handle>-mode/SKILL.md` or project rules (`CLAUDE.md`, `AGENTS.md`) exist, whether new commits or conversations occurred since the last update, whether the current session had corrections, and whether existing rules look bloated or stale. Then present a short menu of the five steps below, mark **one recommended option** with a one-sentence reason based on what you found, and wait for the user's choice:
+- **With no specific instruction** (just `/uev:understand` in Claude Code, `/understand` in DeepSeek Harness, or `understand`): first inspect the current state read-only—whether a personal `<handle>-mode/SKILL.md` or project rules (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) exist, whether new commits or conversations occurred since the last update, whether the current session had corrections, and whether existing rules look bloated or stale. Then present a short menu of the five steps below, mark **one recommended option** with a one-sentence reason based on what you found, and wait for the user's choice:
   1. **Mine history**: first-time extraction of recurring patterns from authorized project transcripts.
   2. **Fill gaps**: 1–2 short rounds of multiple-choice questions plus one open-ended prompt for intent not covered by history.
   3. **Reflect session**: scan only the current conversation and route fresh corrections to the highest level that enforces them.
@@ -24,11 +24,12 @@ Keep a discussion in chat unless the user asks to edit files. The main agent res
 
 ## 0. Check existing rules and personal mode
 
-Look for existing project rules (`CLAUDE.md`, `AGENTS.md`, or local rules) and any existing personal `<handle>-mode/SKILL.md`—check the host's user-level global skills directory first (e.g. `~/.claude/skills/*-mode/SKILL.md`), then project skills.
+Look for existing project rules (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or local rules) and any existing personal `<handle>-mode/SKILL.md`—check the host's user-level global skills directory first (e.g. `~/.claude/skills/*-mode/SKILL.md` in Claude Code, `~/.dsh/skills/*-mode/SKILL.md` in DeepSeek Harness, `~/.gemini/config/skills/*-mode/SKILL.md` in Antigravity), then project skills.
 
 - When a file already exists, default to an **in-place incremental update**: preserve sections the user has not contradicted, and mine only history since it was last changed (`git log -1 --format=%cI <path>`).
-- When creating `<handle>-mode/SKILL.md` for the first time, **always ask the user what name/handle (`<handle>`) to use before saving**. Default the target path to the host's **user-level global skills directory** (e.g. `~/.claude/skills/<handle>-mode/SKILL.md` in Claude Code) so `/<handle>-mode` works in any project; use a project-local path only if the user explicitly asks for it.
+- When creating `<handle>-mode/SKILL.md` for the first time, **always ask the user what name/handle (`<handle>`) to use before saving**. Default the target path to the host's **user-level global skills directory** (e.g. `~/.claude/skills/<handle>-mode/SKILL.md` in Claude Code, `~/.dsh/skills/<handle>-mode/SKILL.md` in DeepSeek Harness, `~/.gemini/config/skills/<handle>-mode/SKILL.md` in Antigravity) so `/<handle>-mode` works in any project; use a project-local path only if the user explicitly asks for it.
 - Default to `disable-model-invocation: true` unless the user explicitly wants it active on every turn.
+- In DeepSeek Harness, skill names must be lowercase ASCII kebab-case (words of `a-z0-9` separated by `-`): confirm a conforming handle before writing, and check that the new skill appears in the catalog before claiming `/<handle>-mode` works.
 - Get explicit authorization for the path and draft before creating or editing personal or global files.
 
 ## 1. Mine history / Incremental archaeology
@@ -58,7 +59,7 @@ For project goals, describe what someone should be able to do, under what condit
 Route each durable finding to the right destination, preferring code over prose:
 1. **Architecture**: eliminate the invalid choice, unify duplicate sources of truth, or remove dead patterns an agent would copy.
 2. **Types, lint or automated checks**: enforce project errors in code and prove the new check fails on a real past mistake.
-3. **Project rules (`CLAUDE.md` / `AGENTS.md`)**: keep only project goals, non-goals, boundaries, and judgment calls that cannot be checked automatically. State each tradeoff default, its cost, and exceptions.
+3. **Project rules (`CLAUDE.md` / `AGENTS.md` / `GEMINI.md`)**: keep only project goals, non-goals, boundaries, and judgment calls that cannot be checked automatically. State each tradeoff default, its cost, and exceptions.
 4. **Personal `<handle>-mode/SKILL.md`**: store durable cross-project working style (response style, autonomy, delegation, verification posture, prose/code discipline, process habits). Keep tentative preferences provisional and require explicit authorization before writing globally.
 
 During project setup, inspect how the project builds, runs and tests real behavior. If reliable checks are missing and authorized, follow `verify` to build and run the smallest useful check.

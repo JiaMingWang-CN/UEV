@@ -1,0 +1,5 @@
+# UEV (Understand, Execute, Verify) host bundle for DeepSeek Harness.
+- insert:
+    - id: uev-dsh
+      name: uev-dsh
+      config: {}
