@@ -1,4 +1,4 @@
-# UEV 0.2.1 · 通用 Agent Skills
+# UEV 0.2.2 · 通用 Agent Skills
 
 三个技能的指令使用英文，默认用简体中文回复。沟通和分工约定统一维护在 `skills/understand/references/defaults.md`。
 
@@ -24,11 +24,13 @@ node install.cjs "/path/to/project/.agents/skills"
 
 在支持自动选取技能的环境，直接提出委托。实际触发依赖宿主。如果需要，可以将下面这段合入现有项目指令文件，或交给不支持自动发现的 Agent。自定义路径请同步替换。
 
-> Read .agents/skills/understand/references/defaults.md once per context. Use understand for tradeoffs, execute for delivery and verify for acceptance. Keep discussions read-only.
+> Read .agents/skills/understand/references/defaults.md once per context. Use execute for delivery and verify for acceptance. Run understand only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only.
 
 | 你可以直接说 | 目标 |
 | --- | --- |
-| 接手项目，先提炼决定方案的取舍和成功标准。 | understand |
+| 接手项目，从本项目历史校准取舍和成功标准，并给几道选择题确认。 | understand（手动） |
+| 把本轮反复纠正的问题优先固化成检查或测试，无法自动化再写规则。 | understand（手动） |
+| 审计并精简项目规则，删掉矛盾、过时或已被代码兜住的内容。 | understand（手动） |
 | 解决导出 CSV 丢失最后一行的问题，保留现有排序。 | execute |
 | 用独立读取程序检查导出结果，先不要改代码。 | verify |
 

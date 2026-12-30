@@ -37,6 +37,7 @@ try {
       assert.match(skill,/references\/defaults\.md/);
       assert.doesNotMatch(skill,/mismain\x20agent|Reply in Simplified Chinese/);
     }
+    assert.match(fs.readFileSync(path.resolve(__dirname,'../skills/understand/SKILL.md'),'utf8'),/^disable-model-invocation:\s*true$/m);
   });
   test('Non-Git discussion',()=>{begin();assert.deepEqual(stop(),{});});
   test('New repository and unborn HEAD',()=>{

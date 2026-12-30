@@ -22,7 +22,7 @@ function protect(command) {
 }
 function start() {
   const defaults=fs.readFileSync(path.join(__dirname,'../skills/understand/references/defaults.md'),'utf8').trim();
-  const usage='Use uev:understand for tradeoffs, uev:execute for delivery and uev:verify for acceptance. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.';
+  const usage='Use uev:execute for delivery and uev:verify for acceptance. Run uev:understand only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.';
   output({hookSpecificOutput:{hookEventName:event,additionalContext:defaults+'\n\n'+usage}});
 }
 function begin() {
