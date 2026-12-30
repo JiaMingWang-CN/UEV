@@ -8,7 +8,20 @@
 
 把一次开发委托交给 Agent。先弄清你在意的取舍，自己推进实现，再从用户实际入口验证结果。UEV 0.2.5 在本机工作，不需要额外模型服务。插件脚本使用 Node.js 18+ 和 Git，无 npm 依赖。
 
-## 加载
+## 安装与加载
+
+### 从 GitHub 安装（Claude Code）
+
+在 Claude Code 会话中执行：
+
+```sh
+/plugin marketplace add JiaMingWang-CN/UEV
+/plugin install uev@uev
+```
+
+新版也支持一步简写：`/plugin install uev --marketplace JiaMingWang-CN/UEV`。
+
+### 本地临时加载（Claude Code）
 
 从可信项目根目录启动 Claude Code。参数可以是下载的 ZIP 或解压后的插件根目录，路径含空格时保留引号。
 
@@ -16,7 +29,7 @@
 claude --plugin-dir "/path/to/uev-claude-0.2.5.zip"
 ```
 
-在 `/hooks` 检查四个事件是否已加载。这种方式仅影响当前会话。长期使用可把解压目录中的文件放在一个独立的本地插件目录里，每次启动带上同一参数。本包未发布到市场。
+在 `/hooks` 检查四个事件是否已加载。这种方式仅影响当前会话。
 
 直接从本源码目录加载可运行 `claude --plugin-dir "C:\Programs\UEV"`。仓库根目录已提供符合 Agent Plugins 1.0 规范的 `plugin.json`（与 `.claude-plugin/plugin.json` 同步），Cursor 等支持该规范的宿主可直接作为插件加载；其他通用宿主安装见 [docs/PORTABLE.md](docs/PORTABLE.md)（或运行 `node install.cjs <目标技能目录>`）。
 

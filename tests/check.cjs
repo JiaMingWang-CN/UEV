@@ -45,6 +45,9 @@ try {
     const rootManifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../plugin.json'),'utf8'));
     const claudeManifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../.claude-plugin/plugin.json'),'utf8'));
     assert.deepEqual(rootManifest,claudeManifest);
+    const marketplace=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../.claude-plugin/marketplace.json'),'utf8'));
+    assert.equal(marketplace.plugins[0]?.name,rootManifest.name);
+    assert.equal(marketplace.plugins[0]?.source,'./');
     assert.match(fs.readFileSync(path.resolve(__dirname,'../LICENSE'),'utf8'),/LicenseRef-MITNC-1\.1/);
     assert.ok(fs.existsSync(path.resolve(__dirname,'../docs/PORTABLE.md')));
   });
