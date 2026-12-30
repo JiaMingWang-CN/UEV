@@ -61,7 +61,7 @@ all three skill bodies are written in english and share one defaults file: [`ski
 
 ### delegation
 
-simple tasks stay with the main agent. on complex work, the main agent owns the design, reproduces bugs, and may delegate bounded investigation, implementation, or independent review. if you say "do this in the main agent only" (for example, `这次由主 Agent 完成`), delegation is disabled for that entire scope—including retries and review.
+simple tasks stay with the main agent. on complex work, the main agent owns the design, reproduces bugs, and may delegate bounded investigation, implementation, or independent review. if you ask to keep work in the main agent only, delegation is disabled for that entire scope—including retries and review.
 
 ### examples
 
