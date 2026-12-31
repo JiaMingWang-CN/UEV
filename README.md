@@ -1,10 +1,10 @@
 # uev
 
-three small skills and a thin set of git-backed hooks for ai coding agents: **understand**, **execute**, and **verify**. ships native adapters for claude code, antigravity (agy), and deepseek harness (dsh), plus portable skills for any markdown host.
+three small skills and a thin set of git-backed hooks for ai coding agents: **understand**, **execute**, and **verify**. ships native adapters for claude code, antigravity (agy), deepseek harness (dsh), grok build, and codex, plus portable skills for any markdown host.
 
 **why:** fixing every agent mistake with more prose bloats context and still leaves the agent free to skip tests or treat "exit code 0" as proof. uev keeps instructions short (written in english, replying in plain simplified chinese by default) and moves enforcement into code. inspired by [`pstack`](https://github.com/cursor/plugins/tree/main/pstack), stripped down to zero npm dependencies.
 
-requires node.js 18+ and git for core checks. use Node.js 24+ for history features across all three hosts. runs locally with no extra model service.
+requires node.js 18+ and git for core checks. use Node.js 24+ for history features across every supported host. runs locally with no extra model service.
 
 ## install
 
@@ -44,7 +44,27 @@ requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** an
 
 installs as `uev-dsh`. start a new session: all three skills work as `/understand`, `/execute`, `/verify`, while the model-facing skill catalog lists only `execute` and `verify` (`understand` is manual-only); the host also gains the `uev_check` tool, the git guard, and turn-end verification. see [docs/DSH.md](./docs/DSH.md) for lifecycle, `uev_check`, config keys, and limits.
 
-### cursor & other hosts
+### grok build
+
+grok build has two hook surfaces. install the matching plugin, or add this repo as a marketplace:
+
+```bash
+node install.cjs --grok      # Terminal UI → ~/.grok/plugins/uev
+node install.cjs --cursor    # Agents Window → ~/.cursor/plugins/uev
+```
+
+see [docs/GROK.md](./docs/GROK.md) and [docs/GROK.zh.md](./docs/GROK.zh.md) for events, session stores, and limits. a simplified chinese overview is in [README.zh.md](./README.zh.md).
+
+### codex
+
+```bash
+node install.cjs --codex     # ~/.codex/plugins/uev
+# or: codex plugin marketplace add JiaMingWang-CN/UEV
+```
+
+enable the plugin, then trust the hooks with `/hooks`. see [docs/CODEX.md](./docs/CODEX.md) and [docs/CODEX.zh.md](./docs/CODEX.zh.md).
+
+### other hosts
 
 root [`plugin.json`](./plugin.json) follows [agent plugins 1.0](https://agent-plugins.org/schemas/1.0.0/plugin.schema.json) and stays in sync with [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json). for any other markdown host:
 
@@ -68,7 +88,7 @@ claude code prefixes commands as `/uev:understand`, `/uev:execute`, `/uev:verify
 
 ## hooks and verification
 
-all three native adapters share [`hooks/core.cjs`](./hooks/core.cjs), [`hooks/policy.cjs`](./hooks/policy.cjs), and [`skills/verify/scripts/check.cjs`](./skills/verify/scripts/check.cjs). [`hooks/gate.cjs`](./hooks/gate.cjs) translates claude code and antigravity hook protocols; [`dsh/index.js`](./dsh/index.js) registers the same logic in dsh.
+all native adapters share [`hooks/core.cjs`](./hooks/core.cjs), [`hooks/policy.cjs`](./hooks/policy.cjs), and [`skills/verify/scripts/check.cjs`](./skills/verify/scripts/check.cjs). [`hooks/gate.cjs`](./hooks/gate.cjs) translates claude code and antigravity hook protocols; [`dsh/index.js`](./dsh/index.js) registers the same logic in dsh; [`hooks/grok.cjs`](./hooks/grok.cjs) covers both grok build surfaces; [`hooks/codex.cjs`](./hooks/codex.cjs) covers codex.
 
 | claude code | antigravity | deepseek harness | role |
 |---|---|---|---|
@@ -76,6 +96,8 @@ all three native adapters share [`hooks/core.cjs`](./hooks/core.cjs), [`hooks/po
 | `UserPromptSubmit` | `PreInvocation` (`invocationNum === 0`) | `agent/pre-step` (step 1) | snapshots git baseline and passes checker path (agy preserves baseline across `Stop -> continue`; dsh tracks every repo visited in the turn). |
 | `PreToolUse` (`Bash\|PowerShell`) | `PreToolUse` (`run_command`) | `tools.guard` (`bash`, `pwsh`, `terminal_send`) | blocks direct destructive git calls (`push --force`, `reset --hard`, `clean -f`); allows simple dry runs. fails closed (including subagents). |
 | `Stop` | `Stop` (`decision: "continue"`) | `agent/turn-stopping` + `agent.steer` | checks evidence, reruns bound checks, flags weakened tests and warns after repeated failures. requests one project memory review per main-agent turn when enabled. |
+
+grok build terminal ui uses the same four roles with `SessionStart` / `UserPromptSubmit` / `PreToolUse` / `Stop`. the agents window uses `sessionStart` / `beforeSubmitPrompt` / `beforeShellExecution`+`preToolUse` / `stop`. codex uses `SessionStart` / `UserPromptSubmit` / `PreToolUse` (`Bash`) / `Stop`.
 
 ### flat TAP evidence, not exit code 0
 
@@ -114,7 +136,7 @@ Ask understand to mine history or run incremental archaeology. Both use [history
 
 The agent reads batches with `read HOST [SESSION]` and confirms each fully analyzed batch with `ack HOST SESSION TOKEN`. An interrupted or partial batch stays pending. A completed batch counts even if no rule changes or you decline the proposed edit. If the batch changes before confirmation, read it again. Progress is independent of project memory (Beta). Recall, current-session reflection and Stop reminders never advance it.
 
-`~/.uev/history/` (or `UEV_HOME/history/`) stores fingerprints of message IDs and text, separated by project root, host and session. It stores no transcript copies. Claude requires human origin metadata. DSH uses completed turns from v4 Zstd logs. AGY checks both Antigravity stores for readable, completed user steps using SQLite. Missing or unreadable logs and files over 64 MiB can leave gaps.
+`~/.uev/history/` (or `UEV_HOME/history/`) stores fingerprints of message IDs and text, separated by project root, host and session. It stores no transcript copies. Claude requires human origin metadata. DSH uses completed turns from v4 Zstd logs. AGY checks both Antigravity stores for readable, completed user steps using SQLite. Grok Build reads Terminal UI `updates.jsonl` and Agents Window `<user_query>` transcripts. Codex reads `~/.codex/sessions` rollouts whose `session_meta.cwd` matches the project. Missing or unreadable logs and files over 64 MiB can leave gaps.
 
 ## project memory (Beta)
 
@@ -142,15 +164,16 @@ Execute checks current context first. For missing history it can search the requ
 node skills/execute/scripts/recall.cjs claude "/path/to/project" "rollback"
 ```
 
-Read-only literal search returns up to 12 excerpts (3 per session). Default local stores only. Claude reads project JSONL, DSH v4 needs native Node zstd and AGY CLI needs Node SQLite plus a single-workspace transcript. Use a recent Node with these built-ins for all three. Unsupported layouts, sessions over 64 MiB, missing transcripts or mismatched working directories can leave gaps. Check the original evidence before resuming.
+Read-only literal search returns up to 12 excerpts (3 per session). Default local stores only. Claude reads project JSONL, DSH v4 needs native Node zstd and AGY CLI needs Node SQLite plus a single-workspace transcript. Grok Build reads Terminal UI session directories and Agents Window transcripts. Codex reads date-partitioned rollout JSONL and skips subagent threads. Use a recent Node with these built-ins for every host. Unsupported layouts, sessions over 64 MiB, missing transcripts or mismatched working directories can leave gaps. Check the original evidence before resuming.
 
 ## self-check
 
 ```bash
-node tests/check.cjs     # includes the simulated DSH suite when present
+node tests/check.cjs     # includes the simulated DSH suite and Grok/Codex host suite when present
 node --test --test-reporter=tap tests/memory.cjs # project memory, hooks, recall and incremental learning
 node tests/dsh.mjs       # dsh bundle suite only (ships in the uev-dsh archive)
-python scripts/package.py # rebuilds all four archives into dist/
+node tests/hosts.cjs     # grok build and codex adapter suite
+python scripts/package.py # rebuilds all archives into dist/
 ```
 
 ## license

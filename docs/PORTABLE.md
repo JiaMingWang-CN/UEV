@@ -1,6 +1,6 @@
 # uev 1.0.1 · portable agent skills
 
-three standalone markdown skills (`understand`, `execute`, `verify`) sharing `skills/understand/references/defaults.md`. works on any host that reads markdown skills—if you already use a native adapter (claude code, antigravity, or deepseek harness), don't install this portable copy twice.
+three standalone markdown skills (`understand`, `execute`, `verify`) sharing `skills/understand/references/defaults.md`. works on any host that reads markdown skills—if you already use a native adapter (claude code, antigravity, deepseek harness, grok build, or codex), don't install this portable copy twice.
 
 ## install
 
@@ -12,6 +12,8 @@ node install.cjs "/path/to/project/.agents/skills"
 
 - for antigravity with lifecycle hooks: run `node install.cjs --agy` from the repo or `uev-antigravity` archive.
 - for deepseek harness: install the `uev-dsh` bundle instead (see [DSH.md](./DSH.md)).
+- for grok build: run `node install.cjs --grok` or `node install.cjs --cursor` (see [GROK.md](./GROK.md)).
+- for codex: run `node install.cjs --codex` (see [CODEX.md](./CODEX.md)).
 - if your host blocks cross-directory reads, paste `skills/understand/references/defaults.md` into your project rules once.
 
 if your host lacks automatic skill discovery, add this line to your project rules:
@@ -20,7 +22,7 @@ if your host lacks automatic skill discovery, add this line to your project rule
 
 ## optional memory and recall
 
-Portable skills have no lifecycle hooks. Use understand to review project memory manually. Read relevant `memory/<name>/MEMORY.md` topics on demand. Run `node skills/understand/scripts/memory.cjs --help` from the unpacked bundle for edit syntax. Execute can use scoped host history or `skills/execute/scripts/recall.cjs` for local Claude Code, AGY CLI (Node SQLite) and DSH v4 (Node zstd) histories.
+Portable skills have no lifecycle hooks. Use understand to review project memory manually. Read relevant `memory/<name>/MEMORY.md` topics on demand. Run `node skills/understand/scripts/memory.cjs --help` from the unpacked bundle for edit syntax. Execute can use scoped host history or `skills/execute/scripts/recall.cjs` for local Claude Code, AGY CLI (Node SQLite), DSH v4 (Node zstd), Grok Build and Codex histories.
 
 ### incremental learning
 

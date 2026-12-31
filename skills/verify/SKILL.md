@@ -26,7 +26,7 @@ When authorized, cover the highest-risk path with existing tools. Define startup
 
 With Git and Node.js 18+, run the [checker](scripts/check.cjs) from the project root. Replace CHECK with its absolute path. Use trusted commands without secrets.
 
-In DeepSeek Harness, prefer the `uev_check` tool (`run`, `bind`, `status`, `unbind`) when it is available; fall back to the checker CLI only when the tool is unavailable.
+In DeepSeek Harness, prefer the `uev_check` tool (`run`, `bind`, `status`, `unbind`) when it is available; fall back to the checker CLI only when the tool is unavailable. In Grok Build and Codex, run the checker CLI; those hosts have no UEV checker tool.
 
 - Prefer `node "CHECK" run` for registered projects. Keep every required case. Only register or change automation with explicit permission.
 - Otherwise use a real runner with flat TAP output, e.g. `node "CHECK" run -- node --test --test-reporter=tap` or Vitest with `--reporter=tap-flat`. Run the whole relevant suite and verify builds separately.

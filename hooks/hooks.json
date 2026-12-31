@@ -7,7 +7,7 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/gate.cjs"
+              "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.cjs"
             ],
             "timeout": 20
           }
@@ -21,7 +21,7 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/gate.cjs"
+              "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.cjs"
             ],
             "timeout": 20
           }
@@ -36,7 +36,7 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/gate.cjs"
+              "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.cjs"
             ],
             "timeout": 20,
             "onFailure": "block"
@@ -51,7 +51,7 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/gate.cjs"
+              "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.cjs"
             ],
             "timeout": 120
           }

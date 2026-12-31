@@ -10,6 +10,12 @@ const usage = [
   '    例如：node install.cjs "D:/project/.agents/skills"',
   '  Antigravity 原生插件：node install.cjs --agy [--force] [目标插件目录]',
   '    默认目标：~/.gemini/config/plugins/uev',
+  '  Grok Build 终端插件：node install.cjs --grok [--force] [目标插件目录]',
+  '    默认目标：~/.grok/plugins/uev',
+  '  Grok Build 桌面插件：node install.cjs --cursor [--force] [目标插件目录]',
+  '    默认目标：~/.cursor/plugins/uev',
+  '  Codex 原生插件：node install.cjs --codex [--force] [目标插件目录]',
+  '    默认目标：~/.codex/plugins/uev',
 ].join('\n');
 
 if (rawArgs.length === 0) {
@@ -17,9 +23,7 @@ if (rawArgs.length === 0) {
   process.exit(0);
 }
 
-const isAgyMode = rawArgs[0] === '--agy' || rawArgs[0] === '--antigravity';
-if (isAgyMode) {
-  const rest = rawArgs.slice(1);
+function parseFlags(rest) {
   let force = false;
   const positional = [];
   for (const arg of rest) {
@@ -33,17 +37,23 @@ if (isAgyMode) {
     console.error(usage);
     process.exit(1);
   }
-  const required = ['plugin.json', 'hooks.json', path.join('hooks', 'gate.cjs'), path.join('hooks', 'core.cjs'), path.join('hooks', 'policy.cjs')];
+  return { force, target: positional[0] };
+}
+
+function copyTree(src, dest) {
+  fs.cpSync(src, dest, { recursive: true, force: true });
+}
+
+function installPlugin({ flag, aliases, required, managed, defaultTarget, label, after }) {
+  if (!aliases.includes(rawArgs[0])) return false;
+  const { force, target: given } = parseFlags(rawArgs.slice(1));
   for (const rel of required) {
     if (!fs.existsSync(path.join(__dirname, rel))) {
-      console.error('当前包缺少 Antigravity 原生插件文件（' + rel + '）。请从源码仓库或 uev-antigravity 压缩包运行。');
+      console.error('当前包缺少 ' + label + ' 原生插件文件（' + rel + '）。请从源码仓库或对应压缩包运行。');
       process.exit(1);
     }
   }
-  const target = positional[0]
-    ? path.resolve(positional[0])
-    : path.join(os.homedir(), '.gemini', 'config', 'plugins', 'uev');
-  const managed = ['plugin.json', 'hooks.json', 'LICENSE', 'README.md', 'hooks', 'skills'];
+  const target = given ? path.resolve(given) : defaultTarget;
   if (!force && fs.lstatSync(target, { throwIfNoEntry: false })) {
     console.error('目标目录已存在，未覆盖：' + target + '（如需更新请加 --force）');
     process.exit(1);
@@ -54,19 +64,61 @@ if (isAgyMode) {
       fs.rmSync(path.join(target, rel), { recursive: true, force: true });
     }
   }
-  for (const rel of ['plugin.json', 'hooks.json', 'LICENSE', 'README.md']) {
+  for (const rel of managed) {
     const src = path.join(__dirname, rel);
-    if (fs.existsSync(src)) fs.cpSync(src, path.join(target, rel), { force: true });
+    if (!fs.existsSync(src)) continue;
+    if (rel === 'hooks' && label === 'Antigravity') {
+      fs.mkdirSync(path.join(target, 'hooks'), { recursive: true });
+      for (const file of ['gate.cjs', 'core.cjs', 'policy.cjs']) {
+        fs.cpSync(path.join(__dirname, 'hooks', file), path.join(target, 'hooks', file), { force: true });
+      }
+      continue;
+    }
+    copyTree(src, path.join(target, rel));
   }
-  fs.mkdirSync(path.join(target, 'hooks'), { recursive: true });
-  for (const rel of ['gate.cjs', 'core.cjs', 'policy.cjs']) {
-    fs.cpSync(path.join(__dirname, 'hooks', rel), path.join(target, 'hooks', rel), { force: true });
-  }
-  fs.cpSync(path.join(__dirname, 'skills'), path.join(target, 'skills'), { recursive: true, force: true });
-  console.log('已安装 UEV Antigravity 原生插件到 ' + target);
-  console.log('请在 Antigravity 的 Customizations / Plugins 页面查看或开关 UEV。');
-  process.exit(0);
+  if (typeof after === 'function') after(target);
+  console.log('已安装 UEV ' + label + ' 原生插件到 ' + target);
+  return true;
 }
+
+if (installPlugin({
+  aliases: ['--agy', '--antigravity'],
+  required: ['plugin.json', 'hooks.json', path.join('hooks', 'gate.cjs'), path.join('hooks', 'core.cjs'), path.join('hooks', 'policy.cjs')],
+  managed: ['plugin.json', 'hooks.json', 'LICENSE', 'README.md', 'hooks', 'skills'],
+  defaultTarget: path.join(os.homedir(), '.gemini', 'config', 'plugins', 'uev'),
+  label: 'Antigravity',
+  after: () => console.log('请在 Antigravity 的 Customizations / Plugins 页面查看或开关 UEV。'),
+})) process.exit(0);
+
+if (installPlugin({
+  aliases: ['--grok', '--grok-tui'],
+  required: [path.join('.grok-plugin', 'plugin.json'), path.join('hooks', 'grok.cjs'), path.join('hooks', 'grok-tui.json'), path.join('hooks', 'core.cjs'), path.join('hooks', 'policy.cjs'), path.join('hooks', 'io.cjs')],
+  managed: ['.grok-plugin', 'LICENSE', 'README.md', 'hooks', 'skills', 'docs'],
+  defaultTarget: path.join(process.env.GROK_HOME && path.isAbsolute(process.env.GROK_HOME) ? process.env.GROK_HOME : path.join(os.homedir(), '.grok'), 'plugins', 'uev'),
+  label: 'Grok Build 终端',
+  after: () => console.log('请在 ~/.grok/config.toml 的 [plugins].enabled 中加入 uev，再用 grok inspect 确认钩子指向 hooks/grok-tui.json。'),
+})) process.exit(0);
+
+if (installPlugin({
+  aliases: ['--cursor', '--grok-window'],
+  required: [path.join('.cursor-plugin', 'plugin.json'), path.join('hooks', 'grok.cjs'), path.join('hooks', 'grok-window.json'), path.join('hooks', 'core.cjs'), path.join('hooks', 'policy.cjs'), path.join('hooks', 'io.cjs')],
+  managed: ['.cursor-plugin', 'plugin.json', 'LICENSE', 'README.md', 'hooks', 'skills', 'docs'],
+  defaultTarget: path.join(os.homedir(), '.cursor', 'plugins', 'uev'),
+  label: 'Grok Build 桌面',
+  after: () => console.log('请在 Grok Build 的 Customize / Plugins 中启用 UEV。云端代理不会运行 sessionStart。'),
+})) process.exit(0);
+
+if (installPlugin({
+  aliases: ['--codex'],
+  required: [path.join('.codex-plugin', 'plugin.json'), path.join('hooks', 'codex.cjs'), path.join('hooks', 'codex.json'), path.join('hooks', 'core.cjs'), path.join('hooks', 'policy.cjs'), path.join('hooks', 'io.cjs')],
+  managed: ['.codex-plugin', 'plugin.json', 'LICENSE', 'README.md', 'hooks', 'skills', 'docs'],
+  defaultTarget: path.join(process.env.CODEX_HOME && path.isAbsolute(process.env.CODEX_HOME) ? process.env.CODEX_HOME : path.join(os.homedir(), '.codex'), 'plugins', 'uev'),
+  label: 'Codex',
+  after: target => {
+    console.log('请在 Codex 中启用该插件，并用 /hooks 审查、信任 UEV 钩子。');
+    console.log('插件目录：' + target);
+  },
+})) process.exit(0);
 
 if (rawArgs.length !== 1 || rawArgs[0].startsWith('-')) {
   console.log(usage);

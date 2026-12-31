@@ -147,6 +147,8 @@ function mining(t, host) {
   const slug = root.replace(/[^a-zA-Z0-9]/g, '-');
   function run(args, status = 0) {
     const env = { ...process.env, HOME: dir, USERPROFILE: dir, UEV_HOME: path.join(dir, 'state') };
+    delete env.GROK_HOME;
+    delete env.CODEX_HOME;
     const r = spawnSync(process.execPath, [historyCli, args[0], host, ...args.slice(1)],
       { cwd: root, encoding:'utf8', env });
     assert.equal(r.status, status, r.stderr);
@@ -228,6 +230,67 @@ test('AGY history isolates workspaces and merges mirrored step logs', t => {
   ack(result.batches[0]);
   put(file,row(0)+'\n'+row(8));
   assert.deepEqual(read().batches[0].inputs,[{id:8,text:'hello'}]);
+});
+
+test('Grok recall reads TUI updates and Agents Window user_query text', t => {
+  const { root, dir } = workspace(t);
+  const encoded = encodeURIComponent(root);
+  const session = path.join(dir, '.grok', 'sessions', encoded, 'sess-1');
+  put(path.join(session, 'summary.json'), JSON.stringify({ info: { id: 'sess-1', cwd: root } }));
+  put(path.join(session, 'updates.jsonl'), [
+    { params: { update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'please rollback' } }, _meta: { promptIndex: 0 } } },
+    { params: { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'rollback rejected' } } } },
+    { params: { update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'hidden' } }, _meta: { hideFromScrollback: true } } },
+  ].map(x => JSON.stringify(x)).join('\n'));
+  const slug = root.replace(/[^a-zA-Z0-9]/g, '-').replace(/^-/, '');
+  put(path.join(dir, '.cursor', 'projects', slug, 'agent-transcripts', 'win-1', 'win-1.jsonl'),
+    JSON.stringify({ role: 'user', message: { content: [{ type: 'text', text: '<user_query>rollback later</user_query>' }] } }));
+  const hits = recall('grok', root, 'rollback', dir).matches.map(m => m.excerpt);
+  assert.ok(hits.some(x => /rollback/.test(x)));
+  assert.ok(!hits.some(x => /hidden/.test(x)));
+});
+test('Codex recall matches session_meta cwd and skips subagent rollouts', t => {
+  const { root, dir } = workspace(t);
+  const day = path.join(dir, '.codex', 'sessions', '2026', '12', '30');
+  const row = (cwd, extra = {}) => [
+    { type: 'session_meta', payload: { id: 'thr', cwd, ...extra } },
+    { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'why rollback?' }] } },
+  ].map(x => JSON.stringify(x)).join('\n');
+  put(path.join(day, 'rollout-2026-12-30T10-00-00-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jsonl'), row(root));
+  put(path.join(day, 'rollout-2026-12-30T10-00-01-ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee.jsonl'), row(dir));
+  put(path.join(day, 'rollout-2026-12-30T10-00-02-99999999-bbbb-cccc-dddd-eeeeeeeeeeee.jsonl'),
+    row(root, { thread_source: 'subagent', parent_thread_id: 'thr' }));
+  assert.deepEqual(recall('codex', root, 'rollback', dir).matches.map(m => m.excerpt), ['why rollback?']);
+});
+test('Grok and Codex history mine only human project inputs', t => {
+  const grokCase = mining(t, 'grok');
+  const encoded = encodeURIComponent(grokCase.root);
+  const session = path.join(grokCase.dir, '.grok', 'sessions', encoded, 'sess-h');
+  put(path.join(session, 'summary.json'), JSON.stringify({ info: { id: 'sess-h', cwd: grokCase.root } }));
+  put(path.join(session, 'updates.jsonl'), JSON.stringify({
+    params: { update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'keep going' } }, _meta: { promptIndex: 1 } },
+  }));
+  const gb = grokCase.read().batches[0];
+  assert.deepEqual(gb.inputs.map(r => r.text), ['keep going']);
+  grokCase.ack(gb);
+
+  const { root, dir } = workspace(t);
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, UEV_HOME: path.join(dir, 'state') };
+  delete env.GROK_HOME;
+  delete env.CODEX_HOME;
+  const file = path.join(dir, '.codex', 'sessions', '2026', '12', '30', 'rollout-2026-12-30T11-00-00-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jsonl');
+  put(file, [
+    { type: 'session_meta', payload: { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', cwd: root, history_mode: 'legacy' } },
+    { type: 'response_item', payload: { type: 'message', role: 'user', id: 'msg_1', content: [{ type: 'input_text', text: 'ship it' }] } },
+    { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'done' }] } },
+  ].map(x => JSON.stringify(x)).join('\n'));
+  const read = () => {
+    const r = spawnSync(process.execPath, [historyCli, 'read', 'codex'], { cwd: root, encoding: 'utf8', env });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const batch = read().batches[0];
+  assert.deepEqual(batch.inputs.map(r => r.text), ['ship it']);
 });
 
 test('history paginates without advancing past the displayed batch', t => {

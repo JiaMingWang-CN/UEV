@@ -1,6 +1,6 @@
 'use strict';
 // Host-neutral turn state and verification logic shared by the Claude Code,
-// Antigravity and DeepSeek Harness adapters.
+// Antigravity, DeepSeek Harness, Grok Build and Codex adapters.
 const fs = require('node:fs');
 const path = require('node:path');
 const check = require('../skills/verify/scripts/check.cjs');

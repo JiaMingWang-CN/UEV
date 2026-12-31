@@ -42,6 +42,9 @@ try {
     assert.match(understand,/<handle>-mode/);
     assert.match(understand,/always ask the user what name\/handle/);
     assert.match(understand,/user-level global skills directory.*~\/\.claude\/skills\//);
+    assert.match(understand,/~\/\.grok\/skills\//);
+    assert.match(understand,/~\/\.agents\/skills\//);
+    assert.match(understand,/claude, agy, dsh, grok or codex/);
     const rootManifest=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../plugin.json'),'utf8'));
     const claudeManifestPath=path.resolve(__dirname,'../.claude-plugin/plugin.json');
     if(fs.existsSync(claudeManifestPath)){
@@ -352,6 +355,14 @@ try {
       const r=spawnSync(process.execPath,[dshSuite],{encoding:'utf8',timeout:120000,env});
       assert.equal(r.status,0,(r.error?.message||'')+r.stdout+r.stderr);
       assert.match(r.stdout,/PASSED \d+ DSH tests/);
+    });
+  }
+  const hostSuite=path.resolve(__dirname,'hosts.cjs');
+  if(fs.existsSync(hostSuite)){
+    test('Grok Build and Codex adapters pass their simulated-host suite',()=>{
+      const r=spawnSync(process.execPath,[hostSuite],{encoding:'utf8',timeout:120000,env});
+      assert.equal(r.status,0,(r.error?.message||'')+r.stdout+r.stderr);
+      assert.match(r.stdout,/PASSED \d+ host tests/);
     });
   }
 }finally{fs.rmSync(base,{recursive:true,force:true});}

@@ -39,6 +39,7 @@ function readStdin(timeoutMs = 1500) {
 function resolveCwd(input, isAgy) {
   const candidates = [];
   if (typeof input.cwd === 'string' && input.cwd.trim()) candidates.push(input.cwd.trim());
+  if (typeof input.workspaceRoot === 'string' && input.workspaceRoot.trim()) candidates.push(input.workspaceRoot.trim());
   if (isAgy && Array.isArray(input.workspacePaths)) {
     for (const item of input.workspacePaths) {
       if (typeof item === 'string' && item.trim()) candidates.push(item.trim());
@@ -62,7 +63,7 @@ function isSubagent(input) {
 async function runGate(input) {
   const isAgy = typeof input.hookEventName === 'string' && !input.hook_event_name;
   const event = isAgy ? input.hookEventName : input.hook_event_name;
-  const sessionId = isAgy ? input.conversationId : input.session_id;
+  const sessionId = isAgy ? input.conversationId : (input.session_id || input.sessionId);
   const cwd = resolveCwd(input, isAgy);
   const file = core.turnFile(sessionId, cwd);
 
@@ -147,7 +148,7 @@ async function runGate(input) {
       }
     }
     const outcome = await core.finishTurn(file, {
-      skipMemory: Boolean(input.agent_id),
+      skipMemory: Boolean(input.agent_id || input.subagentType),
       missingNotice: isAgy ? '' : 'UEV 未获取本轮起点，未自动验收。',
       runBound: (p, argv) => check.run(p, argv, true),
     });
@@ -164,7 +165,7 @@ async function runGate(input) {
       }
       const rawCmd = isAgy
         ? (input.toolCall?.args?.CommandLine ?? input.toolCall?.args?.command ?? '')
-        : (input.tool_input?.command ?? '');
+        : (input.tool_input?.command ?? input.toolInput?.command ?? '');
       protect(typeof rawCmd === 'string' ? rawCmd : '');
     } else if (event === 'UserPromptSubmit' || event === 'PreInvocation') begin();
     else if (event === 'Stop') await stop();
@@ -172,7 +173,7 @@ async function runGate(input) {
     if (event === 'PreToolUse') {
       if (isAgy) output({ decision: 'deny', reason: 'UEV 安全检查出错，已拦截该命令。' + e.message });
       else { console.error(e.message); process.exitCode = 2; }
-    } else if (event === 'Stop' && !input.stop_hook_active && !input.continuationActive) {
+    } else if (event === 'Stop' && !input.stop_hook_active && !input.stopHookActive && !input.continuationActive) {
       stopBlock('UEV 检查出错，不能确认完成。' + e.message);
     } else if (event === 'Stop') {
       stopAllow('UEV 自动检查不可用。' + e.message);

@@ -1,0 +1,16 @@
+{
+  "name": "uev",
+  "owner": {
+    "name": "wjm"
+  },
+  "metadata": {
+    "description": "UEV (Understand, Execute, Verify) — lightweight multi-host agent skills and Git-verified acceptance hooks."
+  },
+  "plugins": [
+    {
+      "name": "uev",
+      "source": "./",
+      "description": "Clarify goals, deliver software changes and verify real behavior against the current Git workspace."
+    }
+  ]
+}

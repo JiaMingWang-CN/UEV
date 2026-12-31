@@ -1,0 +1,7 @@
+{
+  "name": "uev",
+  "version": "1.0.1",
+  "description": "Clarify goals, deliver software changes and verify real behavior against the current Git workspace.",
+  "hooks": "./hooks/codex.json",
+  "skills": "./skills"
+}
