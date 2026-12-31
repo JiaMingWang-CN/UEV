@@ -99,8 +99,16 @@ async function runGrok(input) {
   }
 
   function stopBlock(reason) {
-    if (window) output({ followup_message: reason });
-    else output({ decision: 'block', reason });
+    if (window) {
+      // Remember the exact follow-up so its beforeSubmitPrompt (if fired)
+      // keeps the original baseline instead of snapshotting mid-turn edits.
+      const data = check.read(file);
+      if (data) {
+        data.followup = reason;
+        check.write(file, data);
+      }
+      output({ followup_message: reason });
+    } else output({ decision: 'block', reason });
   }
 
   function stopAllow(notice) {
@@ -125,7 +133,26 @@ async function runGrok(input) {
     }
     const prompt = typeof input.prompt === 'string' ? input.prompt
       : typeof input.lastUserInput === 'string' ? input.lastUserInput : '';
+    if (window) {
+      const existing = check.read(file);
+      if (existing && existing.continuing && existing.followup && prompt === existing.followup) {
+        existing.continuing = false;
+        delete existing.followup;
+        if (input.generation_id) existing.generationId = input.generation_id;
+        check.write(file, existing);
+        allowPrompt();
+        return;
+      }
+      // Multi-repo workspaces run one beforeSubmitPrompt per repo for the same
+      // prompt. Keep each repo's baseline instead of overwriting the last one.
+      if (existing && !existing.continuing && input.generation_id && existing.generationId === input.generation_id) {
+        if (core.trackProject(existing, cwd)) check.write(file, existing);
+        allowPrompt();
+        return;
+      }
+    }
     const data = core.newTurn(cwd, { lastUserInput: prompt });
+    if (window && input.generation_id) data.generationId = input.generation_id;
     check.write(file, data);
     if (window) {
       // Agents Window beforeSubmitPrompt cannot inject model context.
@@ -138,6 +165,19 @@ async function runGrok(input) {
   }
 
   function protect() {
+    if (window && !isSubagent(input)) {
+      // Cloud hooks skip read-only turns, so the first hook to run in a
+      // writable environment may fire after beforeSubmitPrompt. Snapshot
+      // lazily before the first tool call in that case, and track extra repos.
+      const existing = check.read(file);
+      if (existing) {
+        if (core.trackProject(existing, cwd)) check.write(file, existing);
+      } else {
+        const created = core.newTurn(cwd, { lastUserInput: '' });
+        if (input.generation_id) created.generationId = input.generation_id;
+        check.write(file, created);
+      }
+    }
     const name = toolNameOf(input);
     if (!isShellTool(name) && event !== 'beforeShellExecution') {
       allowTool();

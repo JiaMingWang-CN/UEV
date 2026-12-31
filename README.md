@@ -53,6 +53,7 @@ grok build has two hook surfaces. install the matching plugin, or add this repo 
 ```bash
 node install.cjs --grok      # Terminal UI → ~/.grok/plugins/uev
 node install.cjs --cursor    # Agents Window → ~/.cursor/plugins/uev
+node install.cjs --cursor-cloud /path/to/repo   # cloud agents: repo hooks + alwaysApply rule (commit & push)
 ```
 
 see [docs/GROK.md](./docs/GROK.md) and [docs/GROK.zh.md](./docs/GROK.zh.md) for events, session stores, and limits. a simplified chinese overview is in [README.zh.md](./README.zh.md).

@@ -34,6 +34,7 @@ Grok Build 有两套钩子表面，需要分别安装：
 ```bash
 node install.cjs --grok      # 终端界面 → ~/.grok/plugins/uev
 node install.cjs --cursor    # Agents Window → ~/.cursor/plugins/uev
+node install.cjs --cursor-cloud /path/to/repo   # 云端代理：仓库钩子 + alwaysApply 规则（需提交推送）
 ```
 
 事件、会话存储和限制见 [docs/GROK.zh.md](./docs/GROK.zh.md)。

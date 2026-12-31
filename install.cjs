@@ -14,6 +14,8 @@ const usage = [
   '    默认目标：~/.grok/plugins/uev',
   '  Grok Build 桌面插件：node install.cjs --cursor [--force] [目标插件目录]',
   '    默认目标：~/.cursor/plugins/uev',
+  '  Grok Build 云端代理仓库钩子：node install.cjs --cursor-cloud [--force] [目标仓库目录]',
+  '    默认目标：当前目录；写入 .cursor/uev、.cursor/rules/uev-cloud.mdc 并合并 .cursor/hooks.json，需提交到仓库',
   '  Codex 原生插件：node install.cjs --codex [--force] [目标插件目录]',
   '    默认目标：~/.codex/plugins/uev',
 ].join('\n');
@@ -123,8 +125,113 @@ if (installPlugin({
   managed: ['.cursor-plugin', 'plugin.json', 'LICENSE', 'README.md', 'hooks', 'skills', 'docs'],
   defaultTarget: path.join(os.homedir(), '.cursor', 'plugins', 'uev'),
   label: 'Grok Build 桌面',
-  after: () => console.log('请在 Grok Build 的 Customize / Plugins 中启用 UEV。云端代理不会运行 sessionStart。'),
+  after: () => console.log('请在 Grok Build 的 Customize / Plugins 中启用 UEV。云端代理不加载本地插件与 sessionStart，请改用 node install.cjs --cursor-cloud。'),
 })) process.exit(0);
+
+// Cloud agents only run repository .cursor/hooks.json and skip sessionStart.
+// Install a self-contained runtime under .cursor/uev plus an always-apply rule
+// that carries the defaults at turn zero, even in read-only exploratory turns.
+if (rawArgs[0] === '--cursor-cloud' || rawArgs[0] === '--grok-cloud') {
+  const { force, target: given } = parseFlags(rawArgs.slice(1));
+  const repo = given ? path.resolve(given) : process.cwd();
+  if (!fs.statSync(repo, { throwIfNoEntry: false })?.isDirectory()) {
+    console.error('目标仓库目录不存在：' + repo);
+    process.exit(1);
+  }
+  const bundleDir = path.join(repo, '.cursor', 'uev');
+  const markerFile = path.join(bundleDir, 'uev-cloud.json');
+  const ruleFile = path.join(repo, '.cursor', 'rules', 'uev-cloud.mdc');
+  const hooksFile = path.join(repo, '.cursor', 'hooks.json');
+  const bundleRel = '.cursor/uev';
+  const hookCmd = 'node "' + bundleRel + '/hooks/grok.cjs"';
+  const isOurs = command => typeof command === 'string' && command.includes(bundleRel + '/hooks/grok.cjs');
+  const wanted = {
+    sessionStart: [{ command: hookCmd, timeout: 20 }],
+    beforeSubmitPrompt: [{ command: hookCmd, timeout: 20 }],
+    beforeShellExecution: [{ command: hookCmd, timeout: 20, failClosed: true }],
+    preToolUse: [{ command: hookCmd, timeout: 20, failClosed: true }],
+    stop: [{ command: hookCmd, timeout: 120, loop_limit: 5 }],
+  };
+
+  const existingBundle = fs.lstatSync(bundleDir, { throwIfNoEntry: false });
+  const existingRule = fs.lstatSync(ruleFile, { throwIfNoEntry: false });
+  if (!force && (existingBundle || existingRule)) {
+    console.error('目标仓库已安装 UEV 云端钩子，未覆盖：' + repo + '（如需更新请加 --force）');
+    process.exit(1);
+  }
+  if (existingBundle) {
+    let marker = null;
+    try { marker = JSON.parse(fs.readFileSync(markerFile, 'utf8')); } catch {}
+    if (!marker || marker.name !== 'uev') throw Error('拒绝覆盖非 UEV 云端安装目录：' + bundleDir);
+  }
+  checkDestination(path.join(repo, '.cursor'), true);
+  checkDestination(path.join(repo, '.cursor', 'rules'), true);
+  checkDestination(bundleDir, true);
+  checkDestination(markerFile, false);
+  checkDestination(ruleFile, false);
+  checkDestination(hooksFile, false);
+  if (existingRule && !fs.readFileSync(ruleFile, 'utf8').includes('managed by uev install.cjs --cursor-cloud')) {
+    throw Error('已存在非本工具生成的同名规则文件，未覆盖：' + ruleFile);
+  }
+
+  let config = { version: 1, hooks: {} };
+  if (fs.existsSync(hooksFile)) {
+    try { config = JSON.parse(fs.readFileSync(hooksFile, 'utf8')); }
+    catch (e) { throw Error('.cursor/hooks.json 不是合法 JSON，未做任何修改：' + e.message); }
+    if (!config || typeof config !== 'object' || Array.isArray(config)) throw Error('.cursor/hooks.json 格式不正确，未做任何修改。');
+  }
+  if (config.hooks === undefined) config.hooks = {};
+  if (!config.hooks || typeof config.hooks !== 'object' || Array.isArray(config.hooks)) throw Error('.cursor/hooks.json 的 hooks 字段不是对象。');
+  config.version = config.version || 1;
+  for (const [event, entries] of Object.entries(wanted)) {
+    const prev = Array.isArray(config.hooks[event]) ? config.hooks[event] : [];
+    config.hooks[event] = [...prev.filter(item => !isOurs(item && item.command)), ...entries];
+  }
+
+  const defaults = fs.readFileSync(path.join(__dirname, 'skills', 'understand', 'references', 'defaults.md'), 'utf8').trim();
+  const usage = 'Use the execute skill for delivery and the verify skill for acceptance. Run the understand skill only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.';
+  const checkerCmd = 'node ' + bundleRel + '/skills/verify/scripts/check.cjs';
+  const rule = [
+    '---',
+    'description: UEV workflow defaults and verification',
+    'alwaysApply: true',
+    '---',
+    '',
+    '<!-- managed by uev install.cjs --cursor-cloud -->',
+    defaults,
+    '',
+    usage,
+    '',
+    'UEV checker command in this repository: `' + checkerCmd + ' run` (use `run -- <test command>` before registering or for unregistered checks).',
+    'Skills bundled in this repository: read `' + bundleRel + '/skills/execute/SKILL.md` for delivery and `' + bundleRel + '/skills/verify/SKILL.md` for acceptance. Project memories, when present, live under `memory/`.',
+    '',
+  ].join('\n');
+  const version = (() => {
+    try { return JSON.parse(fs.readFileSync(path.join(__dirname, '.cursor-plugin', 'plugin.json'), 'utf8')).version; }
+    catch { return '0.0.0'; }
+  })();
+
+  for (const rel of ['hooks/grok.cjs', 'hooks/core.cjs', 'hooks/policy.cjs', 'hooks/io.cjs']) {
+    checkDestination(path.join(bundleDir, 'hooks'), true);
+    checkTree(path.join(__dirname, rel), path.join(bundleDir, rel));
+  }
+  checkTree(path.join(__dirname, 'skills'), path.join(bundleDir, 'skills'));
+  fs.mkdirSync(path.dirname(ruleFile), { recursive: true });
+  fs.mkdirSync(bundleDir, { recursive: true });
+  for (const rel of ['hooks/grok.cjs', 'hooks/core.cjs', 'hooks/policy.cjs', 'hooks/io.cjs']) {
+    const dest = path.join(bundleDir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, rel), dest);
+  }
+  fs.cpSync(path.join(__dirname, 'skills'), path.join(bundleDir, 'skills'), { recursive: true, force: true });
+  fs.writeFileSync(markerFile, JSON.stringify({ name: 'uev', version }, null, 2) + '\n');
+  fs.writeFileSync(ruleFile, rule);
+  fs.writeFileSync(hooksFile, JSON.stringify(config, null, 2) + '\n');
+  console.log('已安装 UEV 云端代理仓库钩子到 ' + repo);
+  console.log('请提交并推送 .cursor/uev、.cursor/rules/uev-cloud.mdc、.cursor/hooks.json 后新建云端会话。');
+  console.log('云端 VM 需有 Node.js 18+ 与 git；多仓环境请对每个仓库分别执行本命令。');
+  process.exit(0);
+}
 
 if (installPlugin({
   aliases: ['--codex'],
