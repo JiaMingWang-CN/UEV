@@ -14,7 +14,7 @@ all three skills are available as `/understand`, `/execute`, and `/verify`. only
 
 - **Incremental learning** runs only when you ask `/understand` to mine history. It reads user inputs from completed DSH v4 turns in the authorized project or session. Use Node.js 24+ with native Zstd. After each successful batch, UEV saves fingerprints under `~/.uev/history/` (or `UEV_HOME/history/`), separated by project, host and session. New and edited inputs remain eligible. Failed batches stay pending even if earlier batches succeeded.
 - **Recall** in `/execute` checks the current conversation first and can search a different project you identify. Recall and current-session reflection leave learning progress unchanged.
-- **Project memory (Beta)** starts with a valid `memory/<name>/MEMORY.md` topic. The main agent receives names and descriptions for the active project and reads relevant bodies on demand. Each tracked turn requests one extra model step after verification to consider a project-only update, regardless of wording. The agent asks before writing. Personal mode changes require `/understand`.
+- **Project memory (Beta)** is enabled by default. The first summary creates `memory/` if missing. Topics live in `memory/<name>/MEMORY.md`. The main agent receives names and descriptions for the active project and reads relevant bodies on demand. Each tracked turn requests at most one extra model step after verification to consider a project-only update, regardless of wording. The agent asks before writing. Personal mode changes require `/understand`.
 
 ## contributions
 
@@ -62,7 +62,7 @@ override the `uev-dsh` row in your profile patch (no Config schema is exported t
 | key | default | meaning |
 | --- | --- | --- |
 | `guardDestructiveGit` | `true` | enable synchronous destructive-git guard. |
-| `enforce` | `true` | capture baselines, verify at turn end and request project memory review when enabled. |
+| `enforce` | `true` | capture baselines, verify at turn end and request project memory review unless verification exhausted its retries. |
 | `defaults` | `true` | inject the `uev:defaults` section including available project memory summaries. |
 | `skills` | `true` | register the three bundled skills. |
 | `checkerTool` | `true` | register the `uev_check` tool. |

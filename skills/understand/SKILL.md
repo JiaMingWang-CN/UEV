@@ -13,8 +13,8 @@ Run only when the user explicitly invokes this skill. Never run it automatically
 ## Entry dispatch
 
 - Follow specific requests without a menu. Skip project memory entirely for personal-only work.
-- For project memory, run `node "<skill-dir>/scripts/memory.cjs" list` from the project. Leave foreign directories and unrecognized entries untouched. Ask before enabling Beta in absent or empty directories.
-- On bare invocation, inspect both scopes and recent corrections. If enabled, directly organize existing topics and classify new findings. Otherwise offer the five steps below, recommend one and wait for the user's choice:
+- For project memory, run `node "<skill-dir>/scripts/memory.cjs" list` from the project. Project memory is enabled by default in every installed copy; never ask to enable it. For any project-memory summary, including an explicit request, if the state is `absent`, run `node "<skill-dir>/scripts/memory.cjs" init` before summarizing. A read-only listing never initializes storage. If the state is `foreign` or inspection fails, report the conflict and summarize in chat without writing. Leave unrecognized entries untouched.
+- On bare invocation, inspect both scopes and recent corrections. Directly organize existing topics and classify new findings. Also offer the five steps below when the user has not already chosen a task, recommend one and wait for the user's choice:
   1. **Mine history**: first-time extraction of recurring patterns from authorized project transcripts.
   2. **Fill gaps**: 1–2 short rounds of multiple-choice questions plus one open-ended prompt for intent not covered by history.
   3. **Reflect session**: scan only the current conversation and route fresh corrections to the highest level that enforces them.

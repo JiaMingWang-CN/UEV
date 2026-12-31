@@ -63,6 +63,12 @@ node install.cjs "/path/to/project/.agents/skills"
 | `execute` | 自动或命令 | 交付改动、续做，或召回指定项目里的既有决定。 |
 | `verify` | 自动或命令 | 交付前核对完整 diff，并从真实入口验证行为。 |
 
+## 项目记忆（Beta）
+
+安装后默认开启。首次用 `understand` 总结项目记忆时，如果项目根目录下没有 `memory/`，代理会先运行 `memory.cjs init` 创建目录。仅查看列表或触发钩子不会创建目录。保存记忆内容前需要用户确认。
+
+如果 `memory/` 无法访问或只含无法识别的条目，代理会提示冲突，只在会话中总结，保留原有内容。接入原生钩子后，主代理每回合最多收到一次记忆复核提醒。验收重试耗尽时跳过提醒。便携版需手动调用 `understand`。
+
 ## 钩子与验收
 
 各原生适配器共用 `hooks/core.cjs`、`hooks/policy.cjs` 和 `skills/verify/scripts/check.cjs`。

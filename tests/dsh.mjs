@@ -61,14 +61,26 @@ async function preStep(rec, agent, turn, step, messages = []) {
     assert.equal(decision.kind, 'enter');
   }
 }
-async function stopTurn(rec, agent, turn) {
-  const steered = [];
-  const proxy = Object.create(agent);
-  proxy.steer = message => { steered.push(message); };
-  for (const listener of rec.listeners.get('agent/turn-stopping') || []) {
-    await listener({ agent: proxy, turn, signal: new AbortController().signal });
+async function stopTurn(rec, agent, turn, drainMemory = true) {
+  const runOnce = async () => {
+    const steered = [];
+    const proxy = Object.create(agent);
+    proxy.steer = message => { steered.push(message); };
+    for (const listener of rec.listeners.get('agent/turn-stopping') || []) {
+      await listener({ agent: proxy, turn, signal: new AbortController().signal });
+    }
+    return steered;
+  };
+  const first = await runOnce();
+  // Project memory is enabled by default: non-memory tests drain one pure
+  // memory-review steer; memory tests pass drainMemory=false to inspect it.
+  const isMemoryReview = s => (s.content?.[0]?.text || '').startsWith('Check only project memory');
+  if (drainMemory && first.length && first.every(isMemoryReview)) {
+    const second = await runOnce();
+    assert.ok(!second.some(isMemoryReview), 'memory review steered more than once for one turn');
+    return second;
   }
-  return steered;
+  return first;
 }
 async function callTool(rec, agent, args) {
   const tool = rec.tools.get('uev_check');
@@ -254,6 +266,7 @@ try {
     steered = await stopTurn(rec, main, 1);
     assert.equal(steered.length, 1);
     assert.match(steered[0].content[0].text, /终止自动重试/);
+    assert.doesNotMatch(steered[0].content[0].text, /Check only project memory/);
     assert.equal(fs.existsSync(turnFile('dsh-turn-3')), false);
     assert.deepEqual(await stopTurn(rec, main, 1), []);
   });
@@ -297,7 +310,7 @@ try {
     assert.doesNotMatch(context, /Private body/);
     for (const turn of [1, 2]) {
       await preStep(rec, main, turn, 1, turn === 1 ? [{ role: 'user', content: [{ type: 'text', text: '同意，就这么做' }] }] : []);
-      const steer = await stopTurn(rec, main, turn);
+      const steer = await stopTurn(rec, main, turn, false);
       assert.match(steer[0].content[0].text, /Check only project memory/);
       assert.deepEqual(await stopTurn(rec, main, turn), []);
     }

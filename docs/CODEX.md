@@ -26,7 +26,7 @@ Default target: `$CODEX_HOME/plugins/uev` (`~/.codex/plugins/uev` when `CODEX_HO
 | `PreToolUse` (`Bash`) | Denies direct destructive git (`push --force`, `reset --hard`, `clean -f`) with `permissionDecision: "deny"`. Simple dry runs stay allowed. Failures exit 2. |
 | `Stop` | Runs the shared verifier. `{ "decision": "block", "reason": "..." }` continues the turn. Success notices use `systemMessage`. Codex expects JSON on stdout for this event. |
 
-After verification, enabled project memory requests one extra review on the main agent. Hooks never write memories.
+Project memory is enabled by default. The main agent gets at most one reminder per turn after verification, skipped if retries are exhausted. Hooks never write memories.
 
 ## history and recall
 

@@ -93,12 +93,12 @@ async function finishTurn(file, options = {}) {
   if (!data) return { action: 'allow', notice: missingNotice || undefined };
   const cleanup = () => { try { fs.rmSync(file, { force: true }); } catch {} };
   const finish = result => {
-    if (!data.memoryReminded && !options.skipMemory && memory.context(data.cwd)) {
+    if (!data.memoryReminded && !options.skipMemory && !result.terminated) {
       data.memoryReminded = true;
       data.continuing = true;
       check.write(file, data);
       const script = require.resolve('../skills/understand/scripts/memory.cjs');
-      const alert = result.warning || result.terminated ? result.notice + '\n' : '';
+      const alert = result.warning ? result.notice + '\n' : '';
       return { action: 'block', reason: alert + 'Check only project memory for durable decisions, recurring pitfalls or outdated guidance. Ignore personal preferences and routine progress. Skip handled or declined updates. Propose specific changes once or finish silently. Only after approval, use node ' + JSON.stringify(script) + ' --help for edits.' };
     }
     cleanup();

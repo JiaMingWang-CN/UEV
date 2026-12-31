@@ -45,7 +45,7 @@ test('Leave unrelated folders, linked topics and references untouched', t => {
   const { root, dir } = workspace(t);
   put(path.join(root,'memory','notes.txt'),'unrelated');
   fs.symlinkSync(dir, path.join(root,'memory','linked'), 'junction');
-  assert.equal(memory.context(root), '');
+  assert.match(memory.context(root), /Leave it untouched/);
   assert.throws(() => memory.change(root,'create','build',null,doc('build')), /Unrecognized/);
   put(path.join(root,'memory','build','MEMORY.md'),doc('build'));
   put(path.join(root,'memory','build','references','notes.md'),'detail');
@@ -63,7 +63,7 @@ test('Summary budget is bounded, including subdirectory startup', t => {
   assert.doesNotMatch(text,/secret/);
 });
 for (const host of ['claude','agy']) {
-  test(host+' prompts once per enabled turn regardless of message wording', t => {
+  test(host+' prompts once per turn regardless of message wording or memory directory', t => {
     const { root, run } = workspace(t);
     const agy = host === 'agy';
     const hook = (event, extra) => run([gate], JSON.stringify({ cwd:root, ...extra,
@@ -71,7 +71,9 @@ for (const host of ['claude','agy']) {
     const begin = text => agy ? hook('PreInvocation',{lastUserInput:text}) : hook('UserPromptSubmit',{prompt:text});
     const decision = '项目决定使用本地验证';
     begin(decision);
+    assert.match(hook('Stop').reason,/Check only project memory/);
     assert.equal(hook('Stop').reason, undefined);
+    assert.equal(fs.existsSync(path.join(root,'memory')),false);
     memory.change(root, 'create','build',null,doc('build'));
     const text = JSON.stringify(hook('SessionStart'));
     assert.match(text,/When building/);
@@ -99,9 +101,44 @@ test('Verification failures take priority over reminders', t => {
   put(path.join(root,'x.js'),'still broken');
   for (let i = 0; i < 2; i++) assert.doesNotMatch(hook('Stop').reason,/Check only project memory/);
   const last = hook('Stop');
-  assert.match(last.reason,/终止自动重试/);
-  assert.match(last.reason,/Check only project memory/);
-  assert.match(hook('Stop').systemMessage,/终止自动重试/);
+  assert.equal(last.decision, undefined);
+  assert.match(last.systemMessage,/终止自动重试/);
+  assert.doesNotMatch(JSON.stringify(last), /Check only project memory/);
+});
+test('Project memory is on without directory and init creates it on first summary', t => {
+  const { root, run } = workspace(t);
+  assert.match(memory.context(root), /Project memory is enabled/);
+  assert.match(memory.context(root), /memory\.cjs init/);
+  assert.equal(run([cli,'list']).state, 'absent');
+  assert.equal(fs.existsSync(path.join(root,'memory')), false);
+  assert.equal(run([cli,'init']).state, 'empty');
+  assert.equal(fs.existsSync(path.join(root,'memory')), true);
+  assert.match(memory.context(root), /no topics yet/);
+  assert.equal(run([cli,'init']).state, 'empty');
+});
+for (const kind of ['placeholder', 'file']) {
+  test('Memory review stays active without writing over a ' + kind, t => {
+    const { root, run } = workspace(t);
+    const dir = path.join(root, 'memory');
+    const existing = kind === 'file' ? dir : path.join(dir, '.gitkeep');
+    put(existing, 'original');
+    const hook = event => run([gate], JSON.stringify({cwd:root, hook_event_name:event, session_id:'conflict'}));
+    assert.match(JSON.stringify(hook('SessionStart')), /Project memory is enabled.*Leave it untouched/);
+    hook('UserPromptSubmit');
+    assert.match(hook('Stop').reason, /Check only project memory/);
+    assert.deepEqual(hook('Stop'), {});
+    run([cli,'init'], undefined, 1);
+    run([cli,'create','build'], doc('build'), 1);
+    assert.equal(fs.readFileSync(existing,'utf8'), 'original');
+    if (kind === 'placeholder') assert.deepEqual(fs.readdirSync(dir), ['.gitkeep']);
+  });
+}
+test('init leaves foreign memory directories untouched', t => {
+  const { root, run } = workspace(t);
+  put(path.join(root,'memory','notes.txt'), 'unrelated');
+  assert.match(memory.context(root), /Project memory is enabled.*Leave it untouched/);
+  run([cli,'init'], undefined, 1);
+  assert.equal(fs.readFileSync(path.join(root,'memory','notes.txt'), 'utf8'), 'unrelated');
 });
 test('Claude recall filters project slug collisions, sidechains and tool results', t => {
   const { root, dir } = workspace(t);

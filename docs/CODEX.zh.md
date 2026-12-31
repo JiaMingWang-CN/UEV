@@ -26,7 +26,7 @@ node install.cjs --codex --force
 | `PreToolUse`（`Bash`） | 用 `permissionDecision: "deny"` 拦截直接的破坏性 Git（`push --force`、`reset --hard`、`clean -f`）。简单预演仍放行。检查出错时以退出码 2 失败。 |
 | `Stop` | 运行共享验收。`{ "decision": "block", "reason": "..." }` 会让回合继续。成功提示使用 `systemMessage`。该事件要求 stdout 为 JSON。 |
 
-验收之后，若已启用项目记忆，主代理会再被要求做一次只针对项目记忆的复核。钩子不会直接写记忆。
+项目记忆默认开启。验收后主代理每回合最多收到一次项目记忆复核提醒，重试耗尽时跳过提醒。钩子不会直接写记忆。
 
 ## 历史与召回
 

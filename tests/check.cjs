@@ -20,7 +20,18 @@ const hook=(event,extra={})=>JSON.parse(run(process.execPath,[hooks],JSON.string
   session_id:'session-1',cwd:dir,hook_event_name:event,...extra
 }))||'{}');
 const begin=()=>hook('UserPromptSubmit');
-const stop=()=>hook('Stop');
+const rawStop=()=>hook('Stop');
+// Project memory is enabled by default: drain at most one memory-review
+// reminder per turn and assert the original verification outcome is unchanged.
+const stop=()=>{
+  const r=rawStop();
+  if(r.decision==='block' && typeof r.reason==='string' && r.reason.includes('Check only project memory')){
+    const again=rawStop();
+    assert.notEqual(again.decision,'block','memory review reminder repeated for the same turn');
+    return again;
+  }
+  return r;
+};
 const cli=(args,status)=>run(process.execPath,[script,...args],undefined,status);
 const cmd=(mode)=>[mode,'--',process.execPath,'--test','--test-reporter=tap','check.cjs'];
 let count=0;
@@ -289,7 +300,16 @@ try {
   });
   test('AGY Stop lifecycle, continuation preservation, terminationReason, fullyIdle and subagent skip',()=>{
     const id='agy-stop-1';
-    const call=(event,extra={})=>agyHook(event,{conversationId:id,lastUserInput:'fix it',...extra});
+    const rawCall=(event,extra={})=>agyHook(event,{conversationId:id,lastUserInput:'fix it',...extra});
+    const call=(event,extra={})=>{
+      const r=rawCall(event,extra);
+      if(event==='Stop' && r.decision==='continue' && typeof r.reason==='string' && r.reason.includes('Check only project memory')){
+        const again=rawCall('Stop',extra);
+        assert.equal(again.decision,'allow');
+        return again;
+      }
+      return r;
+    };
     call('PreInvocation',{invocationNum:0});
     assert.deepEqual(call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true}),{decision:'allow'});
     call('PreInvocation',{invocationNum:0});
