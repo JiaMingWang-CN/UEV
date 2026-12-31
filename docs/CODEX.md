@@ -26,7 +26,7 @@ Default target: `$CODEX_HOME/plugins/uev` (`~/.codex/plugins/uev` when `CODEX_HO
 | `PreToolUse` (`Bash`) | Denies direct destructive git (`push --force`, `reset --hard`, `clean -f`) with `permissionDecision: "deny"`. Simple dry runs stay allowed. Failures exit 2. |
 | `Stop` | Runs the shared verifier. `{ "decision": "block", "reason": "..." }` continues the turn. Success notices use `systemMessage`. Codex expects JSON on stdout for this event. |
 
-Review project memory silently before answering. Keep the full task result and any proposed update in one answer. Hooks never write memories.
+Ordinary turns use existing project memory. Only an explicit invocation of Understand triggers review and update proposals. Hooks never write memories.
 
 ## history and recall
 

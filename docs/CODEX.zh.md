@@ -26,7 +26,7 @@ node install.cjs --codex --force
 | `PreToolUse`（`Bash`） | 用 `permissionDecision: "deny"` 拦截直接的破坏性 Git（`push --force`、`reset --hard`、`clean -f`）。简单预演仍放行。检查出错时以退出码 2 失败。 |
 | `Stop` | 运行共享验收。`{ "decision": "block", "reason": "..." }` 会让回合继续。成功提示使用 `systemMessage`。该事件要求 stdout 为 JSON。 |
 
-主代理在答复前静默复核项目记忆，更新建议附在完整交付结果之后。钩子不会直接写记忆。
+普通回合按需使用已有项目记忆。只有用户手动调用 Understand 时，代理才整理项目记忆并提出更新建议。钩子不会直接写记忆。
 
 ## 历史与召回
 

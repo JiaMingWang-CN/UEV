@@ -63,21 +63,23 @@ test('Summary budget is bounded, including subdirectory startup', t => {
   assert.doesNotMatch(text,/secret/);
 });
 for (const host of ['claude','agy']) {
-  test(host+' reviews memory in context without starting a second answer', t => {
+  test(host+' loads memory for reference without prompting for maintenance', t => {
     const { root, run } = workspace(t);
     const agy = host === 'agy';
     const hook = (event, extra) => run([gate], JSON.stringify({ cwd:root, ...extra,
       ...(agy ? { hookEventName:event, conversationId:'a' } : { hook_event_name:event, session_id:'a' }) }));
     const begin = text => agy ? hook('PreInvocation',{lastUserInput:text}) : hook('UserPromptSubmit',{prompt:text});
     const decision = '项目决定使用本地验证';
-    assert.match(JSON.stringify(hook('SessionStart')), /silently review project memory/);
+    const start = JSON.stringify(hook('SessionStart'));
+    assert.match(start, /Project memory is enabled/);
+    assert.doesNotMatch(start, /silently review project memory|memory\.cjs init|first project-memory summary/);
     begin(decision);
     assert.deepEqual(hook('Stop'), agy ? {decision:'allow'} : {});
     assert.equal(fs.existsSync(path.join(root,'memory')),false);
     memory.change(root, 'create','build',null,doc('build'));
     const text = JSON.stringify(hook('SessionStart'));
     assert.match(text,/When building/);
-    assert.doesNotMatch(text,/Body not injected/);
+    assert.doesNotMatch(text,/Body not injected|silently review project memory|append a short proposal/);
     for (const prompt of ['fix typo', '同意，就这么做', '/understand', decision]) {
       begin(prompt);
       assert.deepEqual(hook('Stop', {last_assistant_message:'任务已完成'}), agy ? {decision:'allow'} : {});
@@ -105,7 +107,8 @@ test('Verification failures take priority over reminders', t => {
 test('Project memory is on without directory and init creates it on first summary', t => {
   const { root, run } = workspace(t);
   assert.match(memory.context(root), /Project memory is enabled/);
-  assert.match(memory.context(root), /memory\.cjs init/);
+  assert.match(memory.context(root), /not created yet/);
+  assert.doesNotMatch(memory.context(root), /memory\.cjs init|first project-memory summary/);
   assert.equal(run([cli,'list']).state, 'absent');
   assert.equal(fs.existsSync(path.join(root,'memory')), false);
   assert.equal(run([cli,'init']).state, 'empty');
@@ -114,7 +117,7 @@ test('Project memory is on without directory and init creates it on first summar
   assert.equal(run([cli,'init']).state, 'empty');
 });
 for (const kind of ['placeholder', 'file']) {
-  test('Memory review stays active without writing over a ' + kind, t => {
+  test('Memory status stays visible without writing over a ' + kind, t => {
     const { root, run } = workspace(t);
     const dir = path.join(root, 'memory');
     const existing = kind === 'file' ? dir : path.join(dir, '.gitkeep');
@@ -122,7 +125,7 @@ for (const kind of ['placeholder', 'file']) {
     const hook = event => run([gate], JSON.stringify({cwd:root, hook_event_name:event, session_id:'conflict'}));
     assert.match(JSON.stringify(hook('SessionStart')), /Project memory is enabled.*Leave it untouched/);
     hook('UserPromptSubmit');
-    assert.match(JSON.stringify(hook('SessionStart')), /silently review project memory/);
+    assert.doesNotMatch(JSON.stringify(hook('SessionStart')), /silently review project memory|memory\.cjs init/);
     assert.deepEqual(hook('Stop'), {});
     run([cli,'init'], undefined, 1);
     run([cli,'create','build'], doc('build'), 1);

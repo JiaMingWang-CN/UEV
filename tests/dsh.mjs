@@ -314,7 +314,8 @@ try {
     assert.doesNotMatch(context, /Private body/);
     for (const turn of [1, 2]) {
       await preStep(rec, main, turn, 1, turn === 1 ? [{ role: 'user', content: [{ type: 'text', text: '同意，就这么做' }] }] : []);
-      assert.match(section.text(main), /silently review project memory/);
+      assert.match(section.text(main), /Build notes/);
+      assert.doesNotMatch(section.text(main), /silently review project memory|append a short proposal|memory\.cjs init/);
       assert.deepEqual(await stopTurn(rec, main, turn), []);
     }
     cwdRef.cwd = repoB;

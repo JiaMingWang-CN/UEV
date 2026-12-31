@@ -14,7 +14,7 @@ all three skills are available as `/understand`, `/execute`, and `/verify`. only
 
 - **Incremental learning** runs only when you ask `/understand` to mine history. It reads user inputs from completed DSH v4 turns in the authorized project or session. Use Node.js 24+ with native Zstd. After each successful batch, UEV saves fingerprints under `~/.uev/history/` (or `UEV_HOME/history/`), separated by project, host and session. New and edited inputs remain eligible. Failed batches stay pending even if earlier batches succeeded.
 - **Recall** in `/execute` checks the current conversation first and can search a different project you identify. Recall and current-session reflection leave learning progress unchanged.
-- **Project memory (Beta)** is enabled by default. The first summary creates `memory/` if missing. Topics live in `memory/<name>/MEMORY.md`. The main agent receives names and descriptions for the active project and reads relevant bodies on demand. Review memory before answering and append any proposal to the task result. Ask before writing. Personal mode changes require `/understand`.
+- **Project memory (Beta)** is enabled by default. The first summary creates `memory/` if missing. Topics live in `memory/<name>/MEMORY.md`. The main agent receives names and descriptions for the active project and reads relevant bodies on demand. Only a manual `/understand` invocation triggers memory review, update proposals or personal mode changes. Ask before writing.
 
 ## contributions
 
@@ -75,7 +75,7 @@ override the `uev-dsh` row in your profile patch (no Config schema is exported t
 ## dsh-specific limits
 
 - spawns `process.execPath` with `ELECTRON_RUN_AS_NODE=1` so checks work from both desktop Electron and CLI hosts without blocking the event loop.
-- DSH logs successful verification and missing baselines. UEV uses `agent.steer` for failed checks, exhausted retries and pending review. Project memory uses the defaults section without adding a turn.
+- DSH logs successful verification and missing baselines. UEV uses `agent.steer` for failed checks, exhausted retries and pending review. The defaults section supplies project memory status and summaries for reference.
 - `uev_check` may be called by subagents, while turn-end verification runs on main agents only.
 - a turn already in progress when the bundle loads has no baseline and closes unchecked; the host log records `UEV 未获取本轮起点，未自动验收。`.
 - if a tracked git directory disappears or stops being a git repo mid-turn, verification fails for that project.

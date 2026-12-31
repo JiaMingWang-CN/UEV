@@ -143,7 +143,7 @@ The agent reads batches with `read HOST [SESSION]` and confirms each fully analy
 
 ## project memory (Beta)
 
-Project memory is enabled by default whenever this version is installed, with or without a `memory/` directory. Until topics exist, SessionStart injects a short enabled notice. `memory.cjs list` is read-only and never creates the directory; the first project-memory summary run uses `memory.cjs init` (or an approved `create`) to create `memory/`. If `memory/` is inaccessible or contains only unrecognized entries, the startup notice flags the conflict. Review stays enabled, but the agent must leave the path untouched and summarize in chat. Files live in the Git worktree root (outside Git, use the working directory), so check what you share before committing.
+Project memory is enabled by default whenever this version is installed, with or without a `memory/` directory. Until topics exist, SessionStart injects a short enabled notice. `memory.cjs list` is read-only and never creates the directory; the first project-memory summary run uses `memory.cjs init` (or an approved `create`) to create `memory/`. If `memory/` is inaccessible or contains only unrecognized entries, the startup notice flags the conflict. Leave the path untouched. During a manual review, summarize in chat instead. Files live in the Git worktree root (outside Git, use the working directory), so check what you share before committing.
 
 Keep one subject per `memory/<name>/MEMORY.md`. Use two single-line frontmatter fields and a concise body. Link optional `references/` only for essential detail.
 
@@ -157,7 +157,7 @@ Keep the build offline so clean installs work in isolated environments.
 
 Native hooks inject names and summaries only, using a 4 KiB budget with an overflow notice. Read relevant bodies on demand. The CLI limits names to 64 kebab-case characters, summaries to 160 characters and bodies to 1,800 characters. Run `node skills/understand/scripts/memory.cjs list` or `--help` for the reviewed revision and edit commands. Delete refuses topics with supporting files. Approval and semantic organization depend on the agent. The script checks structure and stale revisions.
 
-The shared defaults ask the main agent to review memory silently before answering. Any proposed update follows the task result in the same answer. Hooks never write memories or start a follow-up for memory review.
+Only an explicit invocation of Understand triggers project memory review and update proposals. Ordinary turns can use existing topics. Hooks never write memories or start a follow-up for memory review.
 
 ## recall
 
