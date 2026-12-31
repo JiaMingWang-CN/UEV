@@ -18,10 +18,10 @@ codex_zip = dist / f"uev-codex-{version}.zip"
 portable_zip = dist / f"uev-portable-{version}.zip"
 
 # Each archive ships what its host needs plus the shared docs and the self-check
-# that can run without the rest of the source tree. tests/check.cjs skips the
-# DSH suite and the Antigravity installer test when those files are absent.
+# that can run without the rest of the source tree. The cross-host suite
+# tests/hosts.cjs needs every host manifest and runs in the source tree only.
 claude_includes = [".claude-plugin", "plugin.json", "LICENSE", "hooks", "skills",
-                   "tests/check.cjs", "tests/memory.cjs", "tests/hosts.cjs", "docs", "README.md"]
+                   "tests/check.cjs", "tests/memory.cjs", "docs", "README.md"]
 agy_includes = ["plugin.json", "hooks.json", "LICENSE", "README.md", "install.cjs",
                 "hooks/gate.cjs", "hooks/core.cjs", "hooks/policy.cjs", "skills",
                 "tests/check.cjs", "tests/memory.cjs", "docs"]
@@ -31,12 +31,12 @@ grok_includes = [".grok-plugin", ".cursor-plugin", "plugin.json", "LICENSE", "RE
                  "install.cjs", "hooks/grok.cjs", "hooks/grok-tui.json", "hooks/grok-window.json",
                  "hooks/core.cjs", "hooks/policy.cjs", "hooks/io.cjs", "hooks/dispatch.cjs",
                  "hooks/hooks.json", "hooks/gate.cjs", "skills",
-                 "tests/check.cjs", "tests/memory.cjs", "tests/hosts.cjs", "docs"]
+                 "tests/check.cjs", "tests/memory.cjs", "docs"]
 codex_includes = [".codex-plugin", ".agents/plugins/marketplace.json", "plugin.json", "LICENSE",
                   "README.md", "install.cjs", "hooks/codex.cjs", "hooks/codex.json",
                   "hooks/core.cjs", "hooks/policy.cjs", "hooks/io.cjs", "hooks/dispatch.cjs",
                   "hooks/hooks.json", "hooks/gate.cjs", "skills",
-                  "tests/check.cjs", "tests/memory.cjs", "tests/hosts.cjs", "docs"]
+                  "tests/check.cjs", "tests/memory.cjs", "docs"]
 
 
 def add_tree(z: ZipFile, items: list[str]) -> None:
@@ -67,6 +67,7 @@ with ZipFile(portable_zip, "w", compression=ZIP_DEFLATED) as z:
 for zp in (claude_zip, agy_zip, dsh_zip, grok_zip, codex_zip, portable_zip):
     with ZipFile(zp) as z:
         assert z.testzip() is None, f"corrupt archive: {zp}"
+        assert "tests/hosts.cjs" not in z.namelist(), f"source-only test in {zp}"
         skill_mds = [n for n in z.namelist() if n.endswith("/SKILL.md")]
         assert len(skill_mds) == 3, f"expected 3 SKILL.md in {zp}, got {skill_mds}"
         for script in ("skills/execute/scripts/recall.cjs", "skills/understand/scripts/memory.cjs",
@@ -136,5 +137,5 @@ with ZipFile(claude_zip) as a, ZipFile(agy_zip) as b, ZipFile(dsh_zip) as c, Zip
     assert all(a.read(p) == b.read(p) == c.read(p) == d.read(p) == e.read(p) == f.read(p) for p in skill_paths), "skills/ mismatch between archives"
     shared_hooks = [n for n in a.namelist() if n.startswith("hooks/") and n.endswith(("core.cjs", "policy.cjs"))]
     assert len(shared_hooks) == 2, shared_hooks
-    assert all(a.read(p) == b.read(p) == c.read(p) for p in shared_hooks), "shared hooks mismatch between archives"
+    assert all(a.read(p) == b.read(p) == c.read(p) == e.read(p) == f.read(p) for p in shared_hooks), "shared hooks mismatch between archives"
     print(f"Verified {len(skill_paths)} shared skill files and {len(shared_hooks)} hook modules match identically across archives.")

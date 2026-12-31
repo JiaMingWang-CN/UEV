@@ -8,6 +8,8 @@
 
 ## 安装
 
+原生插件请安装到专用目录。使用 `--force` 更新时，安装器会先检查目标的 UEV 清单和 Hook 文件，只覆盖包内同名文件，保留其他文件和旧版遗留文件。
+
 ### Claude Code
 
 ```bash
@@ -76,7 +78,7 @@ node install.cjs "/path/to/project/.agents/skills"
 ```bash
 node tests/check.cjs
 node --test --test-reporter=tap tests/memory.cjs
-node tests/hosts.cjs
+node tests/hosts.cjs     # 跨宿主测试，仅在源码仓库中运行
 python scripts/package.py
 ```
 

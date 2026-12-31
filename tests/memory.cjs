@@ -230,6 +230,14 @@ test('AGY history isolates workspaces and merges mirrored step logs', t => {
   ack(result.batches[0]);
   put(file,row(0)+'\n'+row(8));
   assert.deepEqual(read().batches[0].inputs,[{id:8,text:'hello'}]);
+  const desktop = path.join(dir,'.gemini','antigravity','brain','chat','.system_generated','logs','transcript.jsonl');
+  put(desktop,[row(0),row(1).replace('hello','SQLite 回滚'),row(2).replace('hello','SQLite')].join('\n'));
+  assert.deepEqual(recall('agy',root,'回滚',dir).matches.map(m=>m.excerpt),['SQLite 回滚']);
+  const hits = recall('agy',root,['sqlite','回滚','SQLITE','hello'],dir).matches;
+  assert.equal(hits[0].excerpt,'SQLite 回滚');
+  assert.equal(hits.length,3);
+  assert.equal(recall('agy',root,'hello',dir).matches.length,2);
+  assert.deepEqual(recall('agy',root,['sqlite','回滚','SQLITE'],dir).matches.map(h=>h.excerpt),['SQLite 回滚','SQLite']);
 });
 
 test('Grok recall reads TUI updates and Agents Window user_query text', t => {
@@ -248,6 +256,50 @@ test('Grok recall reads TUI updates and Agents Window user_query text', t => {
   const hits = recall('grok', root, 'rollback', dir).matches.map(m => m.excerpt);
   assert.ok(hits.some(x => /rollback/.test(x)));
   assert.ok(!hits.some(x => /hidden/.test(x)));
+});
+test('Grok Agents Window blocks cross-repo recall and history on slug collisions', t => {
+  const { dir } = workspace(t);
+  const appA = path.join(dir, 'app-a');
+  const appB = path.join(dir, 'app_a');
+  fs.mkdirSync(appA);
+  fs.mkdirSync(appB);
+  const slug = appA.replace(/[^a-zA-Z0-9]/g, '-').replace(/^-/, '');
+  const transcripts = path.join(dir, '.cursor', 'projects', slug, 'agent-transcripts');
+  const msg = text => JSON.stringify({ role: 'user', message: { content: [{ type: 'text', text: '<user_query>' + text + '</user_query>' }] } });
+  put(path.join(transcripts, 'ambiguous', 'ambiguous.jsonl'), msg('secret from unknown'));
+  const ambRecall = recall('grok', appA, 'secret', dir);
+  assert.deepEqual(ambRecall.matches, []);
+  assert.ok(ambRecall.skipped >= 1);
+  const env = { ...process.env, HOME: dir, USERPROFILE: dir, UEV_HOME: path.join(dir, 'state') };
+  delete env.GROK_HOME;
+  delete env.CODEX_HOME;
+  const readHistory = cwd => {
+    const r = spawnSync(process.execPath, [historyCli, 'read', 'grok'], { cwd, encoding: 'utf8', env });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const ambHist = readHistory(appA);
+  assert.deepEqual(ambHist.batches, []);
+  assert.ok(ambHist.skipped >= 1);
+
+  put(path.join(transcripts, 'repo-a', 'summary.json'), JSON.stringify({ info: { cwd: appA } }));
+  put(path.join(transcripts, 'repo-a', 'repo-a.jsonl'), msg('only in appA'));
+  put(path.join(transcripts, 'repo-b', 'summary.json'), JSON.stringify({ info: { cwd: appB } }));
+  put(path.join(transcripts, 'repo-b', 'repo-b.jsonl'), msg('only in appB'));
+  assert.deepEqual(recall('grok', appA, 'only in', dir).matches.map(m => m.excerpt), ['only in appA']);
+  assert.deepEqual(readHistory(appA).batches.flatMap(b => b.inputs.map(i => i.text)), ['only in appA']);
+});
+test('Grok rejects contradictory directory markers with no session summary', t => {
+  const { root, dir, read } = mining(t,'grok');
+  const group = path.join(dir,'.grok','sessions',encodeURIComponent(root));
+  put(path.join(group,'.cwd'),dir);
+  put(path.join(group,'chat','updates.jsonl'),JSON.stringify({params:{update:{sessionUpdate:'user_message_chunk',content:'wrong-project'}}}));
+  assert.deepEqual(recall('grok',root,'wrong-project',dir).matches,[]);
+  assert.deepEqual(read().batches,[]);
+  put(path.join(group,'.cwd'),root);
+  put(path.join(group,'chat','summary.json'),JSON.stringify({cwd:root,info:{cwd:dir}}));
+  assert.deepEqual(recall('grok',root,'wrong-project',dir).matches,[]);
+  assert.deepEqual(read().batches,[]);
 });
 test('Codex recall matches session_meta cwd and skips subagent rollouts', t => {
   const { root, dir } = workspace(t);
@@ -281,7 +333,11 @@ test('Grok and Codex history mine only human project inputs', t => {
   const file = path.join(dir, '.codex', 'sessions', '2026', '12', '30', 'rollout-2026-12-30T11-00-00-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jsonl');
   put(file, [
     { type: 'session_meta', payload: { id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', cwd: root, history_mode: 'legacy' } },
-    { type: 'response_item', payload: { type: 'message', role: 'user', id: 'msg_1', content: [{ type: 'input_text', text: 'ship it' }] } },
+    ...['# AGENTS.md instructions for /repo\n<INSTRUCTIONS>injected</INSTRUCTIONS>', '<environment_context>injected</environment_context>', '<turn_aborted>injected</turn_aborted>'].map(text =>
+      ({type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text}]}})),
+    { type: 'response_item', payload: { type: 'message', role: 'user', id: 'msg_1', content: [
+      { type:'input_text', text:'<environment_context>injected</environment_context>' },
+      { type:'input_text', text:'ship it' }] } },
     { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'done' }] } },
   ].map(x => JSON.stringify(x)).join('\n'));
   const read = () => {
@@ -291,6 +347,7 @@ test('Grok and Codex history mine only human project inputs', t => {
   };
   const batch = read().batches[0];
   assert.deepEqual(batch.inputs.map(r => r.text), ['ship it']);
+  assert.deepEqual(recall('codex',root,'injected',dir).matches,[]);
 });
 
 test('history paginates without advancing past the displayed batch', t => {

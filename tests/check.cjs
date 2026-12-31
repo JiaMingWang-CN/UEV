@@ -335,7 +335,20 @@ try {
     put('a.js','agy-err');
     assert.deepEqual(call('Stop',{lastUserInput:'err task',terminationReason:'ERROR',fullyIdle:true}),{decision:'allow'});
   });
-  if(fs.existsSync(path.resolve(__dirname,'../install.cjs'))){
+  for(const [manifest,script,tool] of [['.grok-plugin','grok','run_terminal_command'],['.codex-plugin','codex','Bash']]){
+    const root=path.resolve(__dirname,'..');
+    const file=path.join(root,manifest,'plugin.json');
+    if(!fs.existsSync(file)) continue;
+    test(script+' native manifest and shell guard work from the bundle',()=>{
+      const config=JSON.parse(fs.readFileSync(path.resolve(root,JSON.parse(fs.readFileSync(file,'utf8')).hooks),'utf8'));
+      assert.match(tool,new RegExp('^('+config.hooks.PreToolUse[0].matcher+')$'));
+      const result=JSON.parse(run(process.execPath,[path.join(root,'hooks',script+'.cjs')],JSON.stringify({
+        cwd:dir,hook_event_name:'PreToolUse',tool_name:tool,tool_input:{command:'git reset --hard'}
+      })));
+      assert.equal(result.decision ?? result.hookSpecificOutput.permissionDecision,'deny');
+    });
+  }
+  if(fs.existsSync(path.resolve(__dirname,'../install.cjs')) && fs.existsSync(path.resolve(__dirname,'../hooks.json'))){
     test('install.cjs --agy installs native plugin, protects existing dir and updates with --force',()=>{
       const installer=path.resolve(__dirname,'../install.cjs');
       const target=path.join(base,'agy-plugin-uev');

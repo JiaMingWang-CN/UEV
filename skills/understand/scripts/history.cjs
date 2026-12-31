@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const check = require('../../verify/scripts/check.cjs');
-const { filesFor, same, message, limit, HOSTS, decodeLog } = require('../../execute/scripts/recall.cjs');
+const { discover, same, message, limit, HOSTS, decodeLog, grokTranscriptAllowed, slugDirOfTranscript } = require('../../execute/scripts/recall.cjs');
 
 function sessionKey(host, file) {
   if (host === 'claude') return path.basename(file, '.jsonl');
@@ -24,7 +24,8 @@ function sessionKey(host, file) {
 
 function grokInputs(file, root) {
   const dir = path.dirname(file);
-  if (path.basename(file) === 'updates.jsonl') {
+  const isTui = path.basename(file) === 'updates.jsonl';
+  if (isTui) {
     const summary = (() => {
       try { return JSON.parse(fs.readFileSync(path.join(dir, 'summary.json'), 'utf8')); }
       catch { return null; }
@@ -34,6 +35,13 @@ function grokInputs(file, root) {
     if (kind === 'subagent' || kind === 'subagent_fork' || kind === 'subagent_resume') return [];
   }
   const rows = fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+  if (!isTui) {
+    const allowed = grokTranscriptAllowed(file, slugDirOfTranscript(file), root, rows);
+    if (!allowed.ok) {
+      if (allowed.reason === 'collision') throw Error('Ambiguous Grok transcript workspace');
+      return [];
+    }
+  }
   const result = [];
   const chunks = new Map();
   function flush(id) {
@@ -50,7 +58,7 @@ function grokInputs(file, root) {
     }
     const update = row?.params?.update || row?.update;
     if (update?.sessionUpdate !== 'user_message_chunk') continue;
-    const meta = row?.params?._meta || {};
+    const meta = row?.params?._meta || row?._meta || {};
     if (meta.hideFromScrollback || meta.hostTurn) continue;
     const id = meta.promptIndex ?? meta.eventId ?? result.length + chunks.size;
     const text = typeof update.content === 'string' ? update.content
@@ -147,25 +155,6 @@ function inputs(host, file, root) {
     }
   }
   return result;
-}
-
-function discover(host, root, home, skipped) {
-  if (host !== 'agy') {
-    try {
-      const found = filesFor(host, root, home, undefined, skipped);
-      const alias = root.startsWith('/private/var/') ? '/var/' + root.slice('/private/var/'.length)
-        : root.startsWith('/var/') ? '/private/var/' + root.slice('/var/'.length) : '';
-      if (!alias) return found;
-      const extra = filesFor(host, alias, home, undefined, skipped);
-      const seen = new Set(found.map(item => item.file));
-      return found.concat(extra.filter(item => !seen.has(item.file)));
-    }
-    catch (e) { if (e.code === 'ENOENT') return []; throw e; }
-  }
-  return ['antigravity', 'antigravity-cli'].flatMap(store => {
-    if (!fs.existsSync(path.join(home, '.gemini', store, 'conversation_summaries.db'))) return [];
-    return filesFor(host, root, home, store, skipped);
-  });
 }
 
 // The token binds the exact ordered inputs delivered to the model. A later

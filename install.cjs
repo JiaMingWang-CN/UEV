@@ -40,8 +40,32 @@ function parseFlags(rest) {
   return { force, target: positional[0] };
 }
 
-function copyTree(src, dest) {
-  fs.cpSync(src, dest, { recursive: true, force: true });
+function checkDestination(file, directory) {
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (stat && (directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1))
+    throw Error('拒绝覆盖链接或类型冲突的路径：' + file);
+}
+
+function checkTree(src, dest) {
+  const stat = fs.lstatSync(src);
+  if (!stat.isDirectory() && !stat.isFile()) throw Error('插件包含不支持的路径：' + src);
+  checkDestination(dest, stat.isDirectory());
+  if (stat.isDirectory()) {
+    for (const name of fs.readdirSync(src)) checkTree(path.join(src, name), path.join(dest, name));
+  }
+}
+
+function checkPlugin(target, manifest) {
+  if (!fs.readdirSync(target).length) return;
+  if (path.dirname(manifest) !== '.') checkDestination(path.join(target, path.dirname(manifest)), true);
+  const file = path.join(target, manifest);
+  checkDestination(file, false);
+  const read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
+  const expected = read(path.join(__dirname, manifest));
+  const actual = fs.existsSync(file) && read(file);
+  if (actual.name !== 'uev' || actual.hooks !== expected.hooks ||
+      actual.repository !== expected.repository || !fs.existsSync(path.join(target,'hooks','core.cjs')))
+    throw Error('目标不是此宿主的 UEV 安装目录，未覆盖：' + target);
 }
 
 function installPlugin({ flag, aliases, required, managed, defaultTarget, label, after }) {
@@ -58,23 +82,17 @@ function installPlugin({ flag, aliases, required, managed, defaultTarget, label,
     console.error('目标目录已存在，未覆盖：' + target + '（如需更新请加 --force）');
     process.exit(1);
   }
+  checkDestination(target, true);
   fs.mkdirSync(target, { recursive: true });
-  if (force) {
-    for (const rel of managed) {
-      fs.rmSync(path.join(target, rel), { recursive: true, force: true });
-    }
-  }
-  for (const rel of managed) {
-    const src = path.join(__dirname, rel);
-    if (!fs.existsSync(src)) continue;
-    if (rel === 'hooks' && label === 'Antigravity') {
-      fs.mkdirSync(path.join(target, 'hooks'), { recursive: true });
-      for (const file of ['gate.cjs', 'core.cjs', 'policy.cjs']) {
-        fs.cpSync(path.join(__dirname, 'hooks', file), path.join(target, 'hooks', file), { force: true });
-      }
-      continue;
-    }
-    copyTree(src, path.join(target, rel));
+  const relative = path.relative(fs.realpathSync(__dirname), fs.realpathSync(target));
+  if (!relative || managed.some(rel => rel.split('/')[0] === relative.split(path.sep)[0])) throw Error('目标与插件源文件重叠');
+  checkDestination(path.join(target, 'hooks'), true);
+  if (force) checkPlugin(target, required[0]);
+  // Preflight the whole update before replacing any file. Never remove shared directories.
+  const entries = managed.filter(rel => fs.existsSync(path.join(__dirname, rel)));
+  for (const rel of entries) checkTree(path.join(__dirname, rel), path.join(target, rel));
+  for (const rel of entries) {
+    fs.cpSync(path.join(__dirname, rel), path.join(target, rel), { recursive: true, force });
   }
   if (typeof after === 'function') after(target);
   console.log('已安装 UEV ' + label + ' 原生插件到 ' + target);
@@ -84,7 +102,7 @@ function installPlugin({ flag, aliases, required, managed, defaultTarget, label,
 if (installPlugin({
   aliases: ['--agy', '--antigravity'],
   required: ['plugin.json', 'hooks.json', path.join('hooks', 'gate.cjs'), path.join('hooks', 'core.cjs'), path.join('hooks', 'policy.cjs')],
-  managed: ['plugin.json', 'hooks.json', 'LICENSE', 'README.md', 'hooks', 'skills'],
+  managed: ['plugin.json', 'hooks.json', 'LICENSE', 'README.md', 'hooks/gate.cjs', 'hooks/core.cjs', 'hooks/policy.cjs', 'skills'],
   defaultTarget: path.join(os.homedir(), '.gemini', 'config', 'plugins', 'uev'),
   label: 'Antigravity',
   after: () => console.log('请在 Antigravity 的 Customizations / Plugins 页面查看或开关 UEV。'),

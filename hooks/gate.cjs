@@ -192,7 +192,11 @@ async function main() {
   await runGate(input);
 }
 
-main().catch(e => {
-  console.error(e.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch(e => {
+    console.error(e.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { runGate };

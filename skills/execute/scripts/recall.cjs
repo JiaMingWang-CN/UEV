@@ -6,21 +6,27 @@ const os = require('node:os');
 const { fileURLToPath } = require('node:url');
 const zlib = require('node:zlib');
 const limit = 64 * 1024 * 1024;
+const HOSTS = ['claude', 'agy', 'dsh', 'grok', 'codex'];
+
 function real(p) {
   try { return fs.realpathSync(p); } catch { return path.resolve(p); }
 }
+
 const same = (a, b) => {
   if (typeof a !== 'string' || typeof b !== 'string' || !path.isAbsolute(b)) return false;
   return path.relative(real(a), real(b)) === '';
 };
+
 function slugOf(root) {
   return root.replace(/[^a-zA-Z0-9]/g, '-');
 }
+
 function macosAlias(p) {
   if (p.startsWith('/private/var/')) return '/var/' + p.slice('/private/var/'.length);
   if (p.startsWith('/var/')) return '/private/var/' + p.slice('/var/'.length);
   return '';
 }
+
 function slugsOf(root) {
   const resolved = real(root);
   const alias = macosAlias(resolved) || macosAlias(root);
@@ -29,7 +35,6 @@ function slugsOf(root) {
     slugOf(root).replace(/^-/, ''), slugOf(resolved).replace(/^-/, ''), alias && slugOf(alias).replace(/^-/, ''),
   ].filter(Boolean))];
 }
-const HOSTS = ['claude', 'agy', 'dsh', 'grok', 'codex'];
 
 function grokHome(home) {
   const realHome = os.userInfo().homedir;
@@ -67,6 +72,96 @@ function walkFiles(dir, visit) {
     if (entry.isDirectory()) walkFiles(full, visit);
     else if (entry.isFile()) visit(full);
   }
+}
+
+function recordedWorkspace(obj) {
+  if (!obj || typeof obj !== 'object') return '';
+  const roots = Array.isArray(obj.workspace_roots) ? obj.workspace_roots : [];
+  if (roots.length > 1) return '__MULTI__';
+  const values = [
+    roots[0],
+    obj.cwd,
+    obj.info?.cwd,
+    obj.workspaceRoot,
+    obj.workspace_root,
+    obj.workspacePath,
+    obj.projectRoot,
+  ];
+  const paths = values.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim());
+  return paths.slice(1).some(p => !same(paths[0], p)) ? '__MULTI__' : paths[0] || '';
+}
+
+function hasSlugCollision(root, targetSlug) {
+  const resolved = real(root);
+  const slug = targetSlug || projectSlug(resolved);
+  let current = resolved;
+  const tail = [];
+  while (true) {
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    const name = path.basename(current);
+    const nameSlug = slugOf(name);
+    try {
+      for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+        if (entry.name === name) continue;
+        if (slugOf(entry.name) !== nameSlug) continue;
+        const candidate = path.join(parent, entry.name, ...tail);
+        if (!fs.existsSync(candidate)) continue;
+        if (!same(resolved, candidate) && slugsOf(candidate).includes(slug)) return true;
+      }
+    } catch {}
+    tail.unshift(name);
+    current = parent;
+  }
+  return false;
+}
+
+function slugDirOfTranscript(file) {
+  const parts = path.resolve(file).split(path.sep);
+  const idx = parts.lastIndexOf('agent-transcripts');
+  if (idx <= 0) return '';
+  return parts.slice(0, idx).join(path.sep);
+}
+
+// Validate that an Agents Window transcript belongs to root. Explicit workspace
+// metadata must match; without it, refuse to read when another real directory
+// normalizes to the same project slug.
+function grokTranscriptAllowed(file, slugDir, root, rows) {
+  const dir = path.dirname(file);
+  const baseSlugDir = slugDir || slugDirOfTranscript(file);
+  const recorded = [];
+  const collect = value => { if (value) recorded.push(value); };
+
+  for (const metaFile of [
+    path.join(dir, 'summary.json'),
+    path.join(dir, 'meta.json'),
+    baseSlugDir && path.join(baseSlugDir, 'workspace.json'),
+  ].filter(Boolean)) {
+    const data = readJson(metaFile);
+    if (data) collect(recordedWorkspace(data));
+  }
+  if (baseSlugDir) {
+    const cwdFile = path.join(baseSlugDir, '.cwd');
+    if (fs.existsSync(cwdFile)) {
+      try {
+        const text = fs.readFileSync(cwdFile, 'utf8').trim();
+        if (text) collect(text);
+      } catch {}
+    }
+  }
+  if (Array.isArray(rows)) {
+    for (const row of rows) collect(recordedWorkspace(row));
+  }
+  if (recorded.length) {
+    for (const value of recorded) {
+      if (value === '__MULTI__' || !same(root, value)) return { ok: false, reason: 'mismatch' };
+    }
+    return { ok: true };
+  }
+  if (baseSlugDir && hasSlugCollision(root, path.basename(baseSlugDir))) {
+    return { ok: false, reason: 'collision' };
+  }
+  return { ok: true };
 }
 
 function filesFor(host, root, home, agyStore = 'antigravity-cli', missing = []) {
@@ -125,22 +220,30 @@ function filesFor(host, root, home, agyStore = 'antigravity-cli', missing = []) 
   } else if (host === 'grok') {
     const sessions = path.join(grokHome(home), 'sessions');
     if (fs.existsSync(sessions)) {
-        const encoded = new Set([grokGroupName(root), grokGroupName(real(root)), macosAlias(real(root)) && grokGroupName(macosAlias(real(root)))].filter(Boolean));
-        for (const group of fs.readdirSync(sessions)) {
-          const groupDir = path.join(sessions, group);
-          if (!fs.lstatSync(groupDir, { throwIfNoEntry: false })?.isDirectory()) continue;
-          let cwd = '';
-          try { cwd = decodeURIComponent(group); } catch { cwd = ''; }
-          const marker = path.join(groupDir, '.cwd');
-          if (fs.existsSync(marker)) {
-            try { cwd = fs.readFileSync(marker, 'utf8').trim() || cwd; } catch {}
+      const encoded = new Set([grokGroupName(root), grokGroupName(real(root)), macosAlias(real(root)) && grokGroupName(macosAlias(real(root)))].filter(Boolean));
+      for (const group of fs.readdirSync(sessions)) {
+        const groupDir = path.join(sessions, group);
+        if (!fs.lstatSync(groupDir, { throwIfNoEntry: false })?.isDirectory()) continue;
+        let cwd = '';
+        try { cwd = decodeURIComponent(group); } catch { cwd = ''; }
+        const marker = path.join(groupDir, '.cwd');
+        if (!encoded.has(group) && !same(root, cwd)) continue;
+        // A matching directory name cannot override conflicting workspace evidence.
+        try {
+          const info = fs.lstatSync(marker, { throwIfNoEntry: false });
+          if (info && (!info.isFile() || !same(root, fs.readFileSync(marker, 'utf8').trim()))) {
+            missing.push(marker);
+            continue;
           }
-          if (!encoded.has(group) && !same(root, cwd)) continue;
+        } catch { missing.push(marker); continue; }
         for (const session of fs.readdirSync(groupDir)) {
           const dir = path.join(groupDir, session);
           if (!fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) continue;
-          const summary = readJson(path.join(dir, 'summary.json'));
-          if (summary?.info?.cwd && !same(root, summary.info.cwd)) continue;
+          const summaryFile = path.join(dir, 'summary.json');
+          const summary = readJson(summaryFile);
+          if (!summary && fs.existsSync(summaryFile)) { missing.push(summaryFile); continue; }
+          const workspace = recordedWorkspace(summary);
+          if (workspace && !same(root, workspace)) continue;
           const kind = summary?.session_kind;
           if (kind === 'subagent' || kind === 'subagent_fork' || kind === 'subagent_resume') continue;
           if (fs.existsSync(path.join(dir, 'updates.jsonl'))) addAbs(path.join(dir, 'updates.jsonl'));
@@ -156,11 +259,14 @@ function filesFor(host, root, home, agyStore = 'antigravity-cli', missing = []) 
     for (const store of stores) {
       if (!fs.existsSync(store)) continue;
       for (const name of slugs) {
-        const transcripts = path.join(store, name, 'agent-transcripts');
+        const slugDir = path.join(store, name);
+        const transcripts = path.join(slugDir, 'agent-transcripts');
         if (!fs.existsSync(transcripts)) continue;
         walkFiles(transcripts, file => {
           if (!file.endsWith('.jsonl')) return;
           if (file.split(path.sep).includes('subagents')) return;
+          const check = grokTranscriptAllowed(file, slugDir, root, null);
+          if (!check.ok && check.reason === 'mismatch') return;
           addAbs(file);
         });
       }
@@ -182,6 +288,22 @@ function filesFor(host, root, home, agyStore = 'antigravity-cli', missing = []) 
     seen.add(key);
     return true;
   }).sort((a, b) => b.time - a.time);
+}
+
+function discover(host, root, home, skipped) {
+  if (host !== 'agy') {
+    try { return filesFor(host, root, home, undefined, skipped); }
+    catch (e) { if (e.code === 'ENOENT') return []; throw e; }
+  }
+  return ['antigravity', 'antigravity-cli'].flatMap(store => {
+    if (!fs.existsSync(path.join(home, '.gemini', store, 'conversation_summaries.db'))) return [];
+    try { return filesFor(host, root, home, store, skipped); }
+    catch (e) {
+      if (e.code === 'ERR_UNKNOWN_BUILTIN_MODULE') throw e;
+      skipped.push(store);
+      return [];
+    }
+  });
 }
 
 function textOf(content) {
@@ -209,6 +331,14 @@ function cursorUserText(text) {
   return match ? match[1].trim() : '';
 }
 
+function codexInput(content) {
+  // Legacy rollouts can wrap runtime context as separate user text blocks.
+  const parts = Array.isArray(content) ? content.map(item => textOf([item])) : [textOf(content)];
+  return parts.map(part => part.trim()).filter(part =>
+    part && !/^(?:# AGENTS\.md instructions\b|<(?:environment_context|turn_aborted|permissions_instructions|collaboration_mode|app-context|system-reminder|subagent_notification|skill|skills_instructions)\b)/i.test(part)
+  ).join(' ');
+}
+
 function message(host, row, root) {
   let role, content;
   if (host === 'agy') {
@@ -233,6 +363,8 @@ function message(host, row, root) {
     }
   } else if (host === 'grok') {
     if (row.role === 'user' || row.role === 'assistant') {
+      const ws = recordedWorkspace(row);
+      if (ws && (ws === '__MULTI__' || !same(root, ws))) return;
       role = row.role;
       const raw = textOf(row.message?.content);
       content = role === 'user' ? cursorUserText(raw) : raw;
@@ -255,7 +387,7 @@ function message(host, row, root) {
     if (row.type === 'response_item' && payload.type === 'message') {
       if (payload.role === 'user' || payload.role === 'assistant') {
         role = payload.role;
-        content = payload.content;
+        content = role === 'user' ? codexInput(payload.content) : payload.content;
       }
     } else if (row.type === 'event_msg' && payload.type === 'item_completed') {
       const item = payload.item || {};
@@ -304,14 +436,16 @@ function codexMeta(lines, root) {
 }
 
 function recall(host, target, query, home = os.homedir()) {
-  if (!HOSTS.includes(host) || !target || !query?.trim())
-    throw Error('Usage: node recall.cjs <claude|agy|dsh|grok|codex> <project-dir> <literal-topic>');
+  const terms = [...new Set([].concat(query).map(s => s?.trim().toLowerCase()).filter(Boolean))];
+  if (!HOSTS.includes(host) || !target || !terms.length)
+    throw Error('Usage: node recall.cjs <claude|agy|dsh|grok|codex> <project-dir> <keyword> [keyword ...]');
   const root = real(target);
-  const files = filesFor(host, root, home);
-  const matches = [];
-  let skipped = 0;
-  for (const { file, size } of files) {
-    if (matches.length >= 12) break;
+  const missing = [];
+  const files = discover(host, root, home, missing).sort((a, b) => b.time - a.time);
+  const sessions = new Map();
+  let skipped = missing.length;
+  const rank = (a, b) => b.score - a.score || b.time - a.time || b.line - a.line;
+  for (const { file, size, time } of files) {
     try {
       if (size > limit) { skipped++; continue; }
       const bytes = fs.readFileSync(file);
@@ -321,32 +455,58 @@ function recall(host, target, query, home = os.homedir()) {
         if (header.type !== 'session' || !same(root, header.cwd) || header.delegationDepth || header.origin === 'subagent') continue;
       }
       if (host === 'codex' && !codexMeta(lines, root)) continue;
-      let found = 0;
-      const seen = new Set();
-      for (let i = lines.length - 1; i >= 0 && found < 3 && matches.length < 12; --i) {
+      const parsed = host === 'grok' && path.basename(file) !== 'updates.jsonl'
+        ? lines.map(line => { if (!line) return null; try { return JSON.parse(line); } catch { return null; } })
+        : null;
+      if (parsed) {
+        const allowed = grokTranscriptAllowed(file, slugDirOfTranscript(file), root, parsed.filter(Boolean));
+        if (!allowed.ok) {
+          if (allowed.reason === 'collision') skipped++;
+          continue;
+        }
+      }
+      // The same AGY conversation can be mirrored in both stores.
+      const session = host === 'agy' ? path.basename(path.resolve(file, '../../..')) : file;
+      const hits = sessions.get(session) ?? [];
+      sessions.set(session, hits);
+      const seenCodex = host === 'codex' ? new Set() : null;
+      for (let i = lines.length - 1; i >= 0; --i) {
+        if (hits.length === 3 && hits[2].score === terms.length) break;
         if (!lines[i]) continue;
         let row;
-        try { row = JSON.parse(lines[i]); } catch { continue; }
+        if (parsed) row = parsed[i];
+        else {
+          try { row = JSON.parse(lines[i]); } catch { continue; }
+        }
+        if (!row) continue;
         const msg = message(host, row, root);
         if (!msg) continue;
-        const key = msg.role + '\n' + msg.text;
-        if (host === 'codex') {
-          if (seen.has(key)) continue;
-          seen.add(key);
+        if (seenCodex) {
+          const key = msg.role + '\n' + msg.text;
+          if (seenCodex.has(key)) continue;
+          seenCodex.add(key);
         }
-        const at = msg.text.toLowerCase().indexOf(query.toLowerCase());
-        if (at < 0) continue;
-        matches.push({ file, line: i + 1, role: msg.role, excerpt: msg.text.slice(Math.max(0, at - 160), at + 320) });
-        found++;
+        const text = msg.text.toLowerCase();
+        const positions = terms.map(term => text.indexOf(term)).filter(at => at >= 0);
+        if (!positions.length) continue;
+        const at = Math.min(...positions);
+        const step = row.step_index ?? i;
+        const excerpt = msg.text.slice(Math.max(0, at - 160), at + 320);
+        if (hits.some(h => h.step === step && h.role === msg.role && h.excerpt === excerpt)) continue;
+        hits.push({ file, line: i + 1, role: msg.role, excerpt, step, score: positions.length, time });
+        hits.sort(rank);
+        if (hits.length > 3) hits.pop();
       }
     } catch { skipped++; }
   }
+  const matches = [...sessions.values()].flat().sort(rank).slice(0, 12)
+    .map(({ file, line, role, excerpt }) => ({ file, line, role, excerpt }));
   return { root, skipped, matches };
 }
 
-module.exports = { recall, filesFor, same, message, limit, HOSTS, decodeLog, grokHome, codexHome };
+module.exports = { recall, filesFor, discover, same, message, limit, HOSTS, decodeLog, grokHome, codexHome, grokTranscriptAllowed, slugDirOfTranscript };
 if (require.main === module) {
-  const [, , host, target, query] = process.argv;
+  const [, , host, target, ...query] = process.argv;
   try { console.log(JSON.stringify(recall(host, target, query), null, 2)); }
   catch (e) { console.error('History unavailable: ' + e.message); process.exitCode = 1; }
 }

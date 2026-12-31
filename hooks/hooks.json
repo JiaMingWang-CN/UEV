@@ -30,7 +30,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell",
+        "matcher": "Bash|run_terminal_command|PowerShell",
         "hooks": [
           {
             "type": "command",

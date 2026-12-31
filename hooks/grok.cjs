@@ -112,11 +112,10 @@ async function runGrok(input) {
 
   function start() {
     if (isSubagent(input)) {
-      if (window) output({});
-      else output({});
+      output({});
       return;
     }
-    inject(core.defaults() + '\n\n' + usageText() + core.memory.context(cwd));
+    inject(core.defaults() + '\n\n' + usageText() + '\n\nUEV checker ' + JSON.stringify(core.cli) + core.memory.context(cwd));
   }
 
   function begin() {
@@ -135,8 +134,7 @@ async function runGrok(input) {
     }
     // Terminal UI discards stdout from an allowing UserPromptSubmit hook.
     // The baseline is still recorded; defaults were offered at SessionStart.
-    if (data.dir) output({});
-    else output({});
+    output({});
   }
 
   function protect() {

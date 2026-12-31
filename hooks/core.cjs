@@ -116,7 +116,7 @@ async function finishTurn(file, options = {}) {
 
   const reasons = [];
   const notices = [];
-  let review = '';
+  const reviews = [];
 
   for (const entry of entries) {
     const p = fs.existsSync(entry.dir) ? check.project(entry.dir) : null;
@@ -129,8 +129,8 @@ async function finishTurn(file, options = {}) {
     if (base.id === scan.id) continue;
     const names = check.changed(p, base, scan);
     if (entry.policy && entry.policy !== bindingDigest(p)) {
-      const notice = 'UEV 待复核。本轮更改了验收基线，不能据此证明原目标已达成。';
-      return finish({ action: 'allow', notice, warning: notice });
+      reviews.push(p.dir + '：UEV 待复核。本轮更改了验收基线，不能据此证明原目标已达成。');
+      continue;
     }
     const saved = check.binding(p);
     const sensitive = names.some(check.sensitive);
@@ -158,19 +158,21 @@ async function finishTurn(file, options = {}) {
     }
     if (sensitive && check.testRisk(p, base.head, names)) {
       const why = '可能有测试删除、新增跳过、断言变更或检查范围不完整，需人工复核。';
-      if (data.warned !== snap.id) {
-        data.warned = snap.id;
+      data.warnedByRepo ??= {};
+      if (data.warnedByRepo[p.dir] !== snap.id) {
+        data.warnedByRepo[p.dir] = snap.id;
         reasons.push(why + ' 核对原需求与变更，恢复无理由削弱的覆盖。');
         continue;
       }
-      review = '⚠️ UEV 待复核 · ' + snap.id.slice(0, 12) + '。' + why;
+      reviews.push(p.dir + '：⚠️ UEV 待复核 · ' + snap.id.slice(0, 12) + '。' + why);
       continue;
     }
     notices.push('UEV ' + evidence + ' · ' + snap.id.slice(0, 12) + '。' + caution);
   }
 
+  const review = reviews.join(' ');
   if (reasons.length) {
-    const why = reasons.join(' ');
+    const why = [...reasons, ...reviews].join(' ');
     if ((data.blocks || 0) >= maxBlocks) {
       const notice = 'UEV 未通过，终止自动重试。' + why;
       return finish({ action: 'allow', notice, terminated: true });

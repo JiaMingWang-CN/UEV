@@ -22,11 +22,11 @@ if your host lacks automatic skill discovery, add this line to your project rule
 
 ## optional memory and recall
 
-Portable skills have no lifecycle hooks. Use understand to review project memory manually. Read relevant `memory/<name>/MEMORY.md` topics on demand. Run `node skills/understand/scripts/memory.cjs --help` from the unpacked bundle for edit syntax. Execute can use scoped host history or `skills/execute/scripts/recall.cjs` for local Claude Code, AGY CLI (Node SQLite), DSH v4 (Node zstd), Grok Build and Codex histories.
+Portable skills have no lifecycle hooks. Use understand to review project memory manually. Read relevant `memory/<name>/MEMORY.md` topics on demand. Run `node skills/understand/scripts/memory.cjs --help` from the unpacked bundle for edit syntax. Execute chooses keywords from the task and searches scoped host history or uses `skills/execute/scripts/recall.cjs` for local Claude Code, AGY desktop and CLI (Node SQLite), DSH v4 (Node zstd), Grok Build and Codex histories.
 
 ### incremental learning
 
-Ask understand to mine authorized history for the current project and host. Use Node.js 24+ for all three supported stores. Keep the three skill folders together because `understand/scripts/history.cjs` uses the Execute and Verify helpers.
+Ask understand to mine authorized history for the current project and host. Use Node.js 24+ for every supported store. Keep the three skill folders together because `understand/scripts/history.cjs` uses the Execute and Verify helpers.
 
 The agent acknowledges each fully analyzed batch, even if no edits follow. New or edited user inputs in older sessions remain eligible. Incomplete batches can be retried. Only fingerprints are saved under `~/.uev/history/` (or `UEV_HOME/history/`), separated by project, host and session. Recall and current-session reflection leave progress unchanged. No project memory setup is required.
 

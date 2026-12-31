@@ -14,7 +14,7 @@ const grok = path.resolve(__dirname, '../hooks/grok.cjs');
 const codex = path.resolve(__dirname, '../hooks/codex.cjs');
 const installer = path.resolve(__dirname, '../install.cjs');
 const env = { ...process.env, UEV_HOME: state, GIT_CONFIG_GLOBAL: path.join(base, 'unused'), GIT_CONFIG_NOSYSTEM: '1' };
-for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_COMMON_DIR']) delete env[k];
+for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT', 'GROK_PLUGIN_ROOT', 'GROK_HOOK_EVENT', 'CURSOR_PLUGIN_ROOT']) delete env[k];
 
 function run(cmd, args, input, status = 0) {
   const r = spawnSync(cmd, args, { env, cwd: dir, input, encoding: 'utf8', timeout: 20000 });
@@ -45,6 +45,8 @@ try {
     assert.match(windowHooks.hooks.stop[0].command, /CURSOR_PLUGIN_ROOT/);
     assert.match(codexHooks.hooks.Stop[0].hooks[0].command, /PLUGIN_ROOT/);
     const claudeHooks = JSON.parse(fs.readFileSync(path.join(root, 'hooks/hooks.json'), 'utf8'));
+    for (const tool of ['Bash','PowerShell','run_terminal_command'])
+      assert.match(tool, new RegExp('^(' + claudeHooks.hooks.PreToolUse[0].matcher + ')$'));
     assert.match(claudeHooks.hooks.PreToolUse[0].hooks[0].args[0], /dispatch\.cjs/);
   });
 
@@ -70,6 +72,30 @@ try {
     assert.equal(JSON.parse(dispatchedCodex.stdout).hookSpecificOutput.permissionDecision, 'deny');
   });
 
+  test('dispatch keeps Claude acceptEdits/dontAsk on gate.cjs and routes turn_id to codex.cjs', () => {
+    const dispatch = path.resolve(__dirname, '../hooks/dispatch.cjs');
+    for (const mode of ['acceptEdits', 'dontAsk']) {
+      const r = spawnSync(process.execPath, [dispatch], {
+        env: { ...env },
+        cwd: dir,
+        input: JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'claude-' + mode, cwd: dir, permission_mode: mode }),
+        encoding: 'utf8',
+        timeout: 20000,
+      });
+      assert.equal(r.status, 0, r.stderr + r.stdout);
+      assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /uev:execute/);
+    }
+    const cxTurn = spawnSync(process.execPath, [dispatch], {
+      env: { ...env },
+      cwd: dir,
+      input: JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'codex-turn', turn_id: 'turn-1', cwd: dir }),
+      encoding: 'utf8',
+      timeout: 20000,
+    });
+    assert.equal(cxTurn.status, 0, cxTurn.stderr + cxTurn.stdout);
+    assert.match(JSON.parse(cxTurn.stdout).hookSpecificOutput.additionalContext, /execute skill/);
+  });
+
   const tui = (event, extra = {}) => JSON.parse(run(process.execPath, [grok], JSON.stringify({
     hook_event_name: event, sessionId: 'grok-tui-1', cwd: dir, workspaceRoot: dir, ...extra,
   })) || '{}');
@@ -81,10 +107,11 @@ try {
     hook_event_name: event, session_id: 'codex-1', cwd: dir, ...extra,
   })) || '{}');
 
-  test('Grok TUI SessionStart injects defaults and skips subagents', () => {
+  test('Grok TUI SessionStart injects defaults and checker path and skips subagents', () => {
     const out = tui('SessionStart');
     const defaults = fs.readFileSync(path.resolve(__dirname, '../skills/understand/references/defaults.md'), 'utf8').trim();
     assert.ok(out.hookSpecificOutput.additionalContext.includes(defaults));
+    assert.match(out.hookSpecificOutput.additionalContext, /UEV checker/);
     assert.deepEqual(tui('SessionStart', { subagentType: 'explore' }), {});
   });
 
@@ -98,6 +125,7 @@ try {
   test('Grok Agents Window uses permission and followup_message contracts', () => {
     const start = win('sessionStart', { session_id: 'grok-win-1' });
     assert.ok(start.additional_context.includes('execute skill'));
+    assert.match(start.additional_context, /UEV checker/);
     assert.deepEqual(win('beforeSubmitPrompt', { prompt: 'fix it' }), { continue: true });
     const deny = win('beforeShellExecution', { command: 'git clean -fd' });
     assert.equal(deny.permission, 'deny');
@@ -151,9 +179,26 @@ try {
       run(process.execPath, [installer, flag, target]);
       for (const rel of files) assert.ok(fs.existsSync(path.join(target, rel)), 'missing ' + rel);
       assert.match(run(process.execPath, [installer, flag, target], undefined, 1), /已存在/);
+      const personal = path.join(target, 'skills', 'personal.md');
+      fs.writeFileSync(personal, 'keep');
       run(process.execPath, [installer, flag, '--force', target]);
+      assert.equal(fs.readFileSync(personal, 'utf8'), 'keep');
     }
     assert.equal(fs.existsSync(path.join(base, 'grok-plugin', 'plugin.json')), false);
+  });
+
+  test('force rejects unrelated directories and linked subtrees before copying', () => {
+    const other = path.join(base, 'unrelated');
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(other, 'README.md'), 'keep');
+    run(process.execPath, [installer, '--codex', '--force', other], undefined, 1);
+    const target = path.join(base, 'link-check');
+    run(process.execPath, [installer, '--codex', target]);
+    fs.renameSync(path.join(target, 'skills'), path.join(target, 'old-skills'));
+    fs.symlinkSync(other, path.join(target, 'skills'), 'junction');
+    run(process.execPath, [installer, '--codex', '--force', target], undefined, 1);
+    assert.deepEqual(fs.readdirSync(other), ['README.md']);
+    assert.equal(fs.readFileSync(path.join(other, 'README.md'), 'utf8'), 'keep');
   });
 
   test('real grok inspect loads grok-tui.json from a --grok install when the CLI exists', () => {

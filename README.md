@@ -8,6 +8,8 @@ requires node.js 18+ and git for core checks. use Node.js 24+ for history featur
 
 ## install
 
+For native installer updates, `--force` checks the target's UEV manifest and hook files before copying. Use a dedicated plugin directory. Matching package files are replaced, unrelated files and obsolete files are retained.
+
 ### claude code
 
 ```bash
@@ -161,10 +163,12 @@ With project memory enabled, each main-agent turn requests one extra model step 
 Execute checks current context first. For missing history it can search the requested project, including a different explicitly identified project. Example from the plugin root:
 
 ```bash
-node skills/execute/scripts/recall.cjs claude "/path/to/project" "rollback"
+node skills/execute/scripts/recall.cjs agy "/path/to/project" "rollback" "SQLite" "migration"
 ```
 
-Read-only literal search returns up to 12 excerpts (3 per session). Default local stores only. Claude reads project JSONL, DSH v4 needs native Node zstd and AGY CLI needs Node SQLite plus a single-workspace transcript. Grok Build reads Terminal UI session directories and Agents Window transcripts. Codex reads date-partitioned rollout JSONL and skips subagent threads. Use a recent Node with these built-ins for every host. Unsupported layouts, sessions over 64 MiB, missing transcripts or mismatched working directories can leave gaps. Check the original evidence before resuming.
+The agent chooses search terms from the task. Each argument is one case-insensitive literal word or phrase. Any match qualifies. More distinct matches in the same message rank first, then more recently modified logs. Recall returns up to 12 excerpts (3 per session) and leaves learning progress unchanged.
+
+Default local stores only. Claude reads project JSONL, DSH v4 needs native Node zstd and AGY searches desktop and CLI logs using Node SQLite. AGY requires a single matching workspace and merges mirrored hits. Grok Build reads Terminal UI session directories and Agents Window transcripts (refusing ambiguous slug collisions without workspace metadata). Codex reads date-partitioned rollout JSONL and skips subagent threads. Use a recent Node with these built-ins for every host. Unsupported layouts, sessions over 64 MiB, missing transcripts or mismatched working directories can leave gaps. Check the original evidence before resuming.
 
 ## self-check
 
@@ -172,7 +176,7 @@ Read-only literal search returns up to 12 excerpts (3 per session). Default loca
 node tests/check.cjs     # includes the simulated DSH suite and Grok/Codex host suite when present
 node --test --test-reporter=tap tests/memory.cjs # project memory, hooks, recall and incremental learning
 node tests/dsh.mjs       # dsh bundle suite only (ships in the uev-dsh archive)
-node tests/hosts.cjs     # grok build and codex adapter suite
+node tests/hosts.cjs     # cross-host suite, source checkout only
 python scripts/package.py # rebuilds all archives into dist/
 ```
 

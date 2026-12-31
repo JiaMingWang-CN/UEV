@@ -266,6 +266,27 @@ try {
     assert.equal(result.ok, false);
   });
 
+  for (const first of [repoA, repoB]) {
+    await test('A changed binding cannot hide missing evidence, first repo ' + path.basename(first), async () => {
+      const main = agent('mixed-' + path.basename(first));
+      cwdRef.cwd = first;
+      await preStep(rec, main, 1, 1);
+      cwdRef.cwd = first === repoA ? repoB : repoA;
+      await preStep(rec, main, 1, 2);
+      cwdRef.cwd = repoA;
+      put(repoA, 'value.txt', 'ok');
+      const bound = await callTool(rec, main, { action: 'bind', command });
+      assert.equal(bound.ok, true, bound.output);
+      put(repoB, 'b.txt', 'unchecked ' + first);
+      const [notice] = await stopTurn(rec, main, 1);
+      assert.match(notice.content[0].text, /缺少当前版本的完整测试报告/);
+      assert.match(notice.content[0].text, /更改了验收基线/);
+      assert.equal(JSON.parse(fs.readFileSync(turnFile(main.session.id))).blocks, 1);
+      assert.equal((await callTool(rec, main, {action:'unbind'})).ok, true);
+      put(repoA, 'value.txt', 'reset for next case');
+    });
+  }
+
   await test('Project memory follows the active workspace and steers once after verification', async () => {
     const main = agent('memory');
     const section = rec.sections.find(s => s.name === 'uev:defaults');
