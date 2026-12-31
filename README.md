@@ -23,7 +23,7 @@ third-party marketplaces don't auto-update; run `claude plugin update uev@uev` t
 
 ```bash
 claude --plugin-dir "/path/to/UEV"
-# or pass uev-claude-1.0.1.zip
+# or pass uev-claude-1.0.2.zip
 ```
 
 run `/hooks` to confirm all four hooks loaded.
@@ -38,11 +38,11 @@ node install.cjs --agy --force                              # update
 node install.cjs --agy "/path/to/project/.agents/plugins/uev" # workspace scope
 ```
 
-or extract `uev-antigravity-1.0.1.zip` into `~/.gemini/config/plugins/uev`.
+or extract `uev-antigravity-1.0.2.zip` into `~/.gemini/config/plugins/uev`.
 
 ### deepseek harness (dsh)
 
-requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.0.1.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
+requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.0.2.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
 
 installs as `uev-dsh`. start a new session: all three skills work as `/understand`, `/execute`, `/verify`, while the model-facing skill catalog lists only `execute` and `verify` (`understand` is manual-only); the host also gains the `uev_check` tool, the git guard, and turn-end verification. see [docs/DSH.md](./docs/DSH.md) for lifecycle, `uev_check`, config keys, and limits.
 
@@ -98,7 +98,7 @@ all native adapters share [`hooks/core.cjs`](./hooks/core.cjs), [`hooks/policy.c
 | `SessionStart` | `SessionStart` | system prompt section `uev:defaults` | loads shared defaults and available project memory summaries (skips agy/dsh subagents). |
 | `UserPromptSubmit` | `PreInvocation` (`invocationNum === 0`) | `agent/pre-step` (step 1) | snapshots git baseline and passes checker path (agy preserves baseline across `Stop -> continue`; dsh tracks every repo visited in the turn). |
 | `PreToolUse` (`Bash\|PowerShell`) | `PreToolUse` (`run_command`) | `tools.guard` (`bash`, `pwsh`, `terminal_send`) | blocks direct destructive git calls (`push --force`, `reset --hard`, `clean -f`); allows simple dry runs. fails closed (including subagents). |
-| `Stop` | `Stop` (`decision: "continue"`) | `agent/turn-stopping` + `agent.steer` | checks evidence, reruns bound checks, flags weakened tests and warns after repeated failures. Requests at most one project memory review per main-agent turn. |
+| `Stop` | `Stop` (`decision: "continue"`) | `agent/turn-stopping` + `agent.steer` | checks evidence, reruns bound checks, flags weakened tests and warns after repeated failures. |
 
 grok build terminal ui uses the same four roles with `SessionStart` / `UserPromptSubmit` / `PreToolUse` / `Stop`. the agents window uses `sessionStart` / `beforeSubmitPrompt` / `beforeShellExecution`+`preToolUse` / `stop`. codex uses `SessionStart` / `UserPromptSubmit` / `PreToolUse` (`Bash`) / `Stop`.
 
@@ -121,7 +121,7 @@ replace `CHECK` with the absolute path to `skills/verify/scripts/check.cjs`. bin
 - verification state and learning progress live in `~/.uev/` (override with an absolute `UEV_HOME`). project memory lives inside the project under `memory/`. command output is not stored and free-form arguments are masked in summaries.
 - turn-start scans use metadata for untracked files over 10 MiB; formal checks, `status`, and before/after proofs always hash file contents.
 - markdown-only edits skip unbound checks unless test/verification files are touched.
-- in dsh, successful verification and missing-baseline notices go to the host log. project memory can request a review even when verification succeeds.
+- DSH logs successful verification and missing baselines. A failed, blocked or invalid check is recorded for diagnostics only. Stop does not rerun the same failed bound command on the same snapshot in the same turn. Fix the cause before retrying.
 - local hooks catch laziness, not determined bypasses or semantic bugs. protect critical releases with independent ci.
 
 ## make it yours
@@ -143,7 +143,7 @@ The agent reads batches with `read HOST [SESSION]` and confirms each fully analy
 
 ## project memory (Beta)
 
-Project memory is enabled by default whenever this version is installed, with or without a `memory/` directory. Until topics exist, SessionStart injects a short enabled notice and each main-agent turn gets at most one end-of-turn memory review reminder after verification. `memory.cjs list` is read-only and never creates the directory; the first project-memory summary run uses `memory.cjs init` (or an approved `create`) to create `memory/`. If `memory/` is inaccessible or contains only unrecognized entries, the startup notice flags the conflict. Review stays enabled, but the agent must leave the path untouched and summarize in chat. Files live in the Git worktree root (outside Git, use the working directory), so check what you share before committing.
+Project memory is enabled by default whenever this version is installed, with or without a `memory/` directory. Until topics exist, SessionStart injects a short enabled notice. `memory.cjs list` is read-only and never creates the directory; the first project-memory summary run uses `memory.cjs init` (or an approved `create`) to create `memory/`. If `memory/` is inaccessible or contains only unrecognized entries, the startup notice flags the conflict. Review stays enabled, but the agent must leave the path untouched and summarize in chat. Files live in the Git worktree root (outside Git, use the working directory), so check what you share before committing.
 
 Keep one subject per `memory/<name>/MEMORY.md`. Use two single-line frontmatter fields and a concise body. Link optional `references/` only for essential detail.
 
@@ -157,7 +157,7 @@ Keep the build offline so clean installs work in isolated environments.
 
 Native hooks inject names and summaries only, using a 4 KiB budget with an overflow notice. Read relevant bodies on demand. The CLI limits names to 64 kebab-case characters, summaries to 160 characters and bodies to 1,800 characters. Run `node skills/understand/scripts/memory.cjs list` or `--help` for the reviewed revision and edit commands. Delete refuses topics with supporting files. Approval and semantic organization depend on the agent. The script checks structure and stale revisions.
 
-Native hooks request at most one extra model step per main-agent turn after verification, regardless of wording. If verification exhausts its retries, the turn ends with the failure notice and skips memory review. The model decides whether to propose a project-only update for approval or finish silently. Hooks never write memories. DSH uses the defaults section for loading and the enforcement lifecycle for reminders.
+The shared defaults ask the main agent to review memory silently before answering. Any proposed update follows the task result in the same answer. Hooks never write memories or start a follow-up for memory review.
 
 ## recall
 

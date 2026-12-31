@@ -148,7 +148,6 @@ async function runGate(input) {
       }
     }
     const outcome = await core.finishTurn(file, {
-      skipMemory: Boolean(input.agent_id || input.subagentType),
       missingNotice: isAgy ? '' : 'UEV 未获取本轮起点，未自动验收。',
       runBound: (p, argv) => check.run(p, argv, true),
     });

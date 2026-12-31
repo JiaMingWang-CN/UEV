@@ -129,6 +129,7 @@ with ZipFile(codex_zip) as z:
         assert required in names, f"missing {required} in {codex_zip}"
     manifest = json.loads(z.read(".codex-plugin/plugin.json").decode("utf-8"))
     assert manifest["hooks"] == "./hooks/codex.json"
+    assert json.loads(z.read("plugin.json"))["extensions"]["com.openai"]["hooks"] == manifest["hooks"]
     json.loads(z.read("hooks/codex.json").decode("utf-8"))
 
 with ZipFile(claude_zip) as a, ZipFile(agy_zip) as b, ZipFile(dsh_zip) as c, ZipFile(portable_zip) as d, \

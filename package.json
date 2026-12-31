@@ -1,6 +1,6 @@
 {
   "name": "uev-dsh",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "UEV (Understand, Execute, Verify) Host bundle for DeepSeek Harness: skills, checker tool, destructive-Git guard and turn-end verification.",
   "type": "module",
   "license": "LicenseRef-MITNC-1.1",

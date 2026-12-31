@@ -155,10 +155,7 @@ test('cloud turn without sessionStart verifies against baseline and keeps baseli
     "test('a', () => { assert.equal(require('./a.js'), 2); });\n");
   const checker = path.join(repo, '.cursor', 'uev', 'skills', 'verify', 'scripts', 'check.cjs');
   mustOk(process.execPath, [checker, 'run', '--', process.execPath, '--test', '--test-reporter=tap', 'tap.test.cjs'], { cwd: repo });
-  let allowed = bundleHook(repo, 'stop', { status: 'completed', loop_count: 2 });
-  assert.match(allowed.followup_message || '', /^Check only project memory/);
-  assert.equal(fs.existsSync(path.join(repo, 'memory')), false);
-  allowed = bundleHook(repo, 'stop', { status: 'completed', loop_count: 3 });
+  const allowed = bundleHook(repo, 'stop', { status: 'completed', loop_count: 2 });
   assert.deepEqual(allowed, {});
   assert.equal(fs.existsSync(path.join(repo, 'memory')), false);
 });

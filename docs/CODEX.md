@@ -2,7 +2,7 @@
 
 `uev` installs as a Codex plugin. It shares `hooks/core.cjs`, `hooks/policy.cjs`, and `skills/verify/scripts/check.cjs` with the other hosts. Codex lifecycle hooks use the native PascalCase events `SessionStart`, `UserPromptSubmit`, `PreToolUse`, and `Stop`.
 
-Codex discovers plugin hooks from `hooks/hooks.json` unless the manifest overrides that path. This repository already uses `hooks/hooks.json` for Claude Code, so the Codex manifest points at [`hooks/codex.json`](../hooks/codex.json) and [`hooks/codex.cjs`](../hooks/codex.cjs).
+The root `plugin.json` declares `extensions.com.openai.hooks`. The compatibility manifest `.codex-plugin/plugin.json` uses the same `./hooks/codex.json` path. Review the four UEV hooks in `/hooks` after installing or updating. Enabled skills alone do not establish that hooks are trusted.
 
 Skills load from the plugin `skills/` directory, or from `~/.agents/skills/` and `.agents/skills/` when installed as portable skills. Personal mode defaults to `~/.agents/skills/<handle>-mode/SKILL.md`. Codex can keep `understand` manual-only with `agents/openai.yaml` (`policy.allow_implicit_invocation: false`); the shared skill already sets `disable-model-invocation: true`.
 
@@ -26,7 +26,7 @@ Default target: `$CODEX_HOME/plugins/uev` (`~/.codex/plugins/uev` when `CODEX_HO
 | `PreToolUse` (`Bash`) | Denies direct destructive git (`push --force`, `reset --hard`, `clean -f`) with `permissionDecision: "deny"`. Simple dry runs stay allowed. Failures exit 2. |
 | `Stop` | Runs the shared verifier. `{ "decision": "block", "reason": "..." }` continues the turn. Success notices use `systemMessage`. Codex expects JSON on stdout for this event. |
 
-Project memory is enabled by default. The main agent gets at most one reminder per turn after verification, skipped if retries are exhausted. Hooks never write memories.
+Review project memory silently before answering. Keep the full task result and any proposed update in one answer. Hooks never write memories.
 
 ## history and recall
 

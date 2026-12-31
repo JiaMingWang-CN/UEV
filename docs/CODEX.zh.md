@@ -2,7 +2,7 @@
 
 `uev` 以 Codex 插件方式安装，并与其他宿主共用 `hooks/core.cjs`、`hooks/policy.cjs` 和 `skills/verify/scripts/check.cjs`。Codex 生命周期钩子使用原生 PascalCase 事件：`SessionStart`、`UserPromptSubmit`、`PreToolUse`、`Stop`。
 
-若清单未改路径，Codex 会从插件的 `hooks/hooks.json` 加载钩子。本仓库已把该文件留给 Claude Code，因此 Codex 清单指向 [`hooks/codex.json`](../hooks/codex.json) 和 [`hooks/codex.cjs`](../hooks/codex.cjs)。
+根清单 `plugin.json` 通过 `extensions.com.openai.hooks` 指向 `./hooks/codex.json`，兼容清单 `.codex-plugin/plugin.json` 使用相同路径。安装或升级后，在 `/hooks` 中检查四个 UEV 钩子及其信任状态。技能可用不代表钩子已生效。
 
 技能从插件 `skills/` 加载；便携安装则放到 `~/.agents/skills/` 或项目 `.agents/skills/`。个人模式默认写到 `~/.agents/skills/<handle>-mode/SKILL.md`。共享技能已设置 `disable-model-invocation: true`，`understand` 保持手动调用。
 
@@ -26,7 +26,7 @@ node install.cjs --codex --force
 | `PreToolUse`（`Bash`） | 用 `permissionDecision: "deny"` 拦截直接的破坏性 Git（`push --force`、`reset --hard`、`clean -f`）。简单预演仍放行。检查出错时以退出码 2 失败。 |
 | `Stop` | 运行共享验收。`{ "decision": "block", "reason": "..." }` 会让回合继续。成功提示使用 `systemMessage`。该事件要求 stdout 为 JSON。 |
 
-项目记忆默认开启。验收后主代理每回合最多收到一次项目记忆复核提醒，重试耗尽时跳过提醒。钩子不会直接写记忆。
+主代理在答复前静默复核项目记忆，更新建议附在完整交付结果之后。钩子不会直接写记忆。
 
 ## 历史与召回
 

@@ -20,18 +20,7 @@ const hook=(event,extra={})=>JSON.parse(run(process.execPath,[hooks],JSON.string
   session_id:'session-1',cwd:dir,hook_event_name:event,...extra
 }))||'{}');
 const begin=()=>hook('UserPromptSubmit');
-const rawStop=()=>hook('Stop');
-// Project memory is enabled by default: drain at most one memory-review
-// reminder per turn and assert the original verification outcome is unchanged.
-const stop=()=>{
-  const r=rawStop();
-  if(r.decision==='block' && typeof r.reason==='string' && r.reason.includes('Check only project memory')){
-    const again=rawStop();
-    assert.notEqual(again.decision,'block','memory review reminder repeated for the same turn');
-    return again;
-  }
-  return r;
-};
+const stop=()=>hook('Stop');
 const cli=(args,status)=>run(process.execPath,[script,...args],undefined,status);
 const cmd=(mode)=>[mode,'--',process.execPath,'--test','--test-reporter=tap','check.cjs'];
 let count=0;
@@ -60,7 +49,7 @@ try {
     const claudeManifestPath=path.resolve(__dirname,'../.claude-plugin/plugin.json');
     if(fs.existsSync(claudeManifestPath)){
       const claudeManifest=JSON.parse(fs.readFileSync(claudeManifestPath,'utf8'));
-      assert.deepEqual(rootManifest,claudeManifest);
+      assert.deepEqual(rootManifest,{...claudeManifest,extensions:{'com.openai':{hooks:'./hooks/codex.json'}}});
     }
     const marketplacePath=path.resolve(__dirname,'../.claude-plugin/marketplace.json');
     if(fs.existsSync(marketplacePath)){
@@ -108,7 +97,40 @@ try {
     cli(['status'],1);
     put('value.txt','ok');put('frontend/note.js','// fix');
     assert.match(stop().systemMessage,/已登记检查通过/);
+    begin();put('value.txt','broken again');
+    assert.match(stop().reason,/退出码 13/);
+    const receipt=path.join(state,'projects',fs.readdirSync(path.join(state,'projects')).find(n=>n.endsWith('.result')));
+    const failure=JSON.parse(fs.readFileSync(receipt,'utf8'));
+    assert.equal(failure.kind,'failed');
+    assert.match(stop().systemMessage,/终止自动重试.*退出码 13/);
+    assert.equal(JSON.parse(fs.readFileSync(receipt,'utf8')).started,failure.started);
+    put('value.txt','ok');
     cli(['unbind']);
+  });
+  test('Failed, blocked and invalid checks stay distinct from missing evidence',()=>{
+    for (const [args,pattern] of [
+      [[process.execPath,'bad.cjs'],/已运行，检查未通过，退出码 17/],
+      [['uev-missing-runner-123'],/验收受阻/],
+      [[process.execPath,'invalid.cjs'],/检查报告无效/],
+      [[process.execPath,'fail-tap.cjs'],/已运行，检查未通过/],
+    ]) {
+      begin();
+      put('bad.cjs','process.exit(17)');
+      put('fail-tap.cjs','console.log("TAP version 13\\nnot ok 1 - failed\\n1..1")');
+      put('invalid.cjs','console.log("no plan")');
+      put('value.txt',args.join(' '));
+      cli(['run','--',...args],1);
+      cli(['status'],1);
+      const first=stop();
+      assert.equal(first.decision,'block');
+      assert.match(first.reason,pattern);
+      assert.doesNotMatch(first.reason,/缺少当前版本/);
+      assert.match(stop().systemMessage,/未通过，终止自动重试/);
+      begin();
+      put('value.txt','new version');
+      assert.match(stop().reason,/缺少当前版本/);
+    }
+    put('value.txt','ok');
   });
   test('An exit code of zero cannot replace evidence',()=>{
     for(const text of ['', 'PASS', 'TAP version 13\n1..0','TAP version 13\n1..2\nok 1 - first',
@@ -300,16 +322,7 @@ try {
   });
   test('AGY Stop lifecycle, continuation preservation, terminationReason, fullyIdle and subagent skip',()=>{
     const id='agy-stop-1';
-    const rawCall=(event,extra={})=>agyHook(event,{conversationId:id,lastUserInput:'fix it',...extra});
-    const call=(event,extra={})=>{
-      const r=rawCall(event,extra);
-      if(event==='Stop' && r.decision==='continue' && typeof r.reason==='string' && r.reason.includes('Check only project memory')){
-        const again=rawCall('Stop',extra);
-        assert.equal(again.decision,'allow');
-        return again;
-      }
-      return r;
-    };
+    const call=(event,extra={})=>agyHook(event,{conversationId:id,lastUserInput:'fix it',...extra});
     call('PreInvocation',{invocationNum:0});
     assert.deepEqual(call('Stop',{terminationReason:'NO_TOOL_CALL',fullyIdle:true}),{decision:'allow'});
     call('PreInvocation',{invocationNum:0});

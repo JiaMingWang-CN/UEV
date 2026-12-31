@@ -32,4 +32,6 @@ In DeepSeek Harness, prefer the `uev_check` tool (`run`, `bind`, `status`, `unbi
 - Otherwise use a real runner with flat TAP output, e.g. `node "CHECK" run -- node --test --test-reporter=tap` or Vitest with `--reporter=tap-flat`. Run the whole relevant suite and verify builds separately.
 - When no supported report exists, use native checks, report their limits and leave automatic verification pending. Never manufacture evidence. Recheck after edits.
 
+When a check fails or cannot start, report the concrete cause and remaining scope. Retry after changing the code or fixing the environment. A failed attempt never counts as passing evidence.
+
 Distinguish the tested scope from the user's whole goal. Flag unresolved risks and keep the verdict open while review is pending.

@@ -34,6 +34,9 @@ try {
     assert.equal(tui.hooks, './hooks/grok-tui.json');
     assert.equal(window.hooks, './hooks/grok-window.json');
     assert.equal(plugin.hooks, './hooks/codex.json');
+    const primary = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8'));
+    assert.equal(primary.extensions['com.openai'].hooks, plugin.hooks);
+    assert.equal(primary.version, plugin.version);
     const tuiHooks = JSON.parse(fs.readFileSync(path.join(root, 'hooks/grok-tui.json'), 'utf8'));
     const windowHooks = JSON.parse(fs.readFileSync(path.join(root, 'hooks/grok-window.json'), 'utf8'));
     const codexHooks = JSON.parse(fs.readFileSync(path.join(root, 'hooks/codex.json'), 'utf8'));

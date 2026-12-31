@@ -50,7 +50,7 @@ How cloud gaps are bridged:
 
 - **Defaults without `sessionStart`**: the `alwaysApply` rule is part of the model context from the first turn, including read-only exploratory turns where no hook runs.
 - **Baseline without `sessionStart` or a prompt hook**: `beforeSubmitPrompt` records the turn baseline. If hooks only start once the VM becomes writable (so `beforeSubmitPrompt` never ran for the active turn), the first `preToolUse` or `beforeShellExecution` snapshots the baseline lazily before the first edit or shell command.
-- **Follow-ups keep the baseline**: when `stop` returns a `followup_message` (unverified changes or a memory reminder), UEV stores that exact text. If `beforeSubmitPrompt` fires again for the auto-submitted follow-up, UEV clears the continuation flag without resetting the baseline or the block count, so unverified edits cannot be laundered into a new baseline.
+- **Follow-ups keep the baseline**: when `stop` returns a `followup_message` (unverified changes), UEV stores that exact text. If `beforeSubmitPrompt` fires again for the auto-submitted follow-up, UEV clears the continuation flag without resetting the baseline or the block count, so unverified edits cannot be laundered into a new baseline.
 - **Multi-repo baselines**: hooks for different repositories in the same cloud conversation share a `conversation_id`; UEV keeps baselines per repository (merged by `generation_id` and on tool events) instead of letting one repo's prompt hook overwrite another's.
 
 Cloud limits that remain:
@@ -71,7 +71,7 @@ Both surfaces run [`hooks/grok.cjs`](../hooks/grok.cjs). Grok Build 2.0.31 reads
 | block destructive git | `PreToolUse` on `Bash` / `run_terminal_command`. Deny with `{ "decision": "deny", "reason": "..." }`. | `beforeShellExecution` and `preToolUse` (`Shell`). Deny with `{ "permission": "deny" }`. |
 | verify before the turn ends | `Stop` with `reason: "end_turn"`. `{ "decision": "block", "reason": "..." }` keeps the agent working. Success notices go to stderr because Stop `additionalContext` would continue the turn. Pending `backgroundTasks` keep the baseline. | `stop` with `status: "completed"`. A non-empty `followup_message` continues the loop. |
 
-Subagents still hit the git guard. Turn-end verification and project-memory reminders run on the main agent only.
+Subagents still hit the git guard. Turn-end verification runs on the main agent only.
 
 ## history and recall
 

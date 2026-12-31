@@ -63,16 +63,16 @@ test('Summary budget is bounded, including subdirectory startup', t => {
   assert.doesNotMatch(text,/secret/);
 });
 for (const host of ['claude','agy']) {
-  test(host+' prompts once per turn regardless of message wording or memory directory', t => {
+  test(host+' reviews memory in context without starting a second answer', t => {
     const { root, run } = workspace(t);
     const agy = host === 'agy';
     const hook = (event, extra) => run([gate], JSON.stringify({ cwd:root, ...extra,
       ...(agy ? { hookEventName:event, conversationId:'a' } : { hook_event_name:event, session_id:'a' }) }));
     const begin = text => agy ? hook('PreInvocation',{lastUserInput:text}) : hook('UserPromptSubmit',{prompt:text});
     const decision = '项目决定使用本地验证';
+    assert.match(JSON.stringify(hook('SessionStart')), /silently review project memory/);
     begin(decision);
-    assert.match(hook('Stop').reason,/Check only project memory/);
-    assert.equal(hook('Stop').reason, undefined);
+    assert.deepEqual(hook('Stop'), agy ? {decision:'allow'} : {});
     assert.equal(fs.existsSync(path.join(root,'memory')),false);
     memory.change(root, 'create','build',null,doc('build'));
     const text = JSON.stringify(hook('SessionStart'));
@@ -80,9 +80,7 @@ for (const host of ['claude','agy']) {
     assert.doesNotMatch(text,/Body not injected/);
     for (const prompt of ['fix typo', '同意，就这么做', '/understand', decision]) {
       begin(prompt);
-      assert.match(hook('Stop', {last_assistant_message:'项目记忆'}).reason,/Check only project memory/);
-      if (agy) begin(prompt);
-      assert.equal(hook('Stop').reason, undefined);
+      assert.deepEqual(hook('Stop', {last_assistant_message:'任务已完成'}), agy ? {decision:'allow'} : {});
     }
   });
 }
@@ -95,8 +93,7 @@ test('Verification failures take priority over reminders', t => {
   put(path.join(root,'x.js'),'broken');
   assert.match(hook('Stop').reason,/未通过/);
   fs.unlinkSync(path.join(root,'x.js'));
-  assert.match(hook('Stop').reason,/Check only project memory/);
-  assert.equal(hook('Stop').reason, undefined);
+  assert.deepEqual(hook('Stop'), {});
   hook('UserPromptSubmit');
   put(path.join(root,'x.js'),'still broken');
   for (let i = 0; i < 2; i++) assert.doesNotMatch(hook('Stop').reason,/Check only project memory/);
@@ -125,7 +122,7 @@ for (const kind of ['placeholder', 'file']) {
     const hook = event => run([gate], JSON.stringify({cwd:root, hook_event_name:event, session_id:'conflict'}));
     assert.match(JSON.stringify(hook('SessionStart')), /Project memory is enabled.*Leave it untouched/);
     hook('UserPromptSubmit');
-    assert.match(hook('Stop').reason, /Check only project memory/);
+    assert.match(JSON.stringify(hook('SessionStart')), /silently review project memory/);
     assert.deepEqual(hook('Stop'), {});
     run([cli,'init'], undefined, 1);
     run([cli,'create','build'], doc('build'), 1);

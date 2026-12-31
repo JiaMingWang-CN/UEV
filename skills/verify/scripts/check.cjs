@@ -143,12 +143,28 @@ function binding(p) {
     throw Error('旧登记没有用例基线，已停止自动执行。请核对后重新登记。');
   return saved;
 }
-function evidence(p,snap,since=0) {
+function currentReceipt(p,snap,since) {
   const saved=binding(p), r=read(p.receipt);
-  if (snap.partial || r?.format!==2 || !r.pass || !r.count || r.started<since || r.version!==snap.id) return null;
-  if (saved && r.contract!==digest(JSON.stringify(saved))) return null;
-  if (!saved && r.contract) return null;
-  return saved ? '已登记检查通过 · '+r.count+' 项 · '+r.label :
+  if(snap.partial || r?.format!==2 || !Number.isFinite(r.started) ||
+      r.started<since || r.version!==snap.id ||
+      r.contract!==(saved?digest(JSON.stringify(saved)):null)) return null;
+  return r;
+}
+function failure(p,snap,since=0) {
+  const r=currentReceipt(p,snap,since);
+  if(r?.pass!==false) return null;
+  const code=Number.isInteger(r.exit)?'，退出码 '+r.exit:'';
+  switch(r.kind) {
+    case 'failed': return {kind:r.kind,message:'当前版本已运行，检查未通过'+code+'。'};
+    case 'blocked': return {kind:r.kind,message:'当前版本验收受阻，检查程序未能正常执行。请核对权限、命令和超时。'};
+    case 'invalid': return {kind:r.kind,message:'当前版本检查报告无效。请核对平铺 TAP、跳过项和已登记用例。'};
+    default: return null;
+  }
+}
+function evidence(p,snap,since=0) {
+  const r=currentReceipt(p,snap,since);
+  if(r?.pass!==true || !Number.isInteger(r.count) || r.count<1) return null;
+  return r.contract ? '已登记检查通过 · '+r.count+' 项 · '+r.label :
     '临时报告 · '+r.count+' 项 · '+r.label+'（未登记，仅覆盖本次用例）';
 }
 function describe(argv) {
@@ -191,12 +207,22 @@ function run(p,argv,automatic=false,register=false) {
         argv.slice(1).some(arg=>/^(?:--(?:eval|print|check)(?:=|$)|-[cep])/.test(arg)))))
     throw Error('空操作或单独语法检查不能作为验收。请运行实际测试。');
   const before=snapshot(p);
-  const result=launch(argv,{cwd:p.dir,shell:false,windowsHide:true,encoding:'utf8',
-    stdio:['ignore','pipe',automatic?'ignore':'inherit'],maxBuffer:32*1024*1024,
-    timeout:automatic?80000:undefined});
-  if(result.error) throw result.error;
+  // A failed attempt is diagnostic only. Never persist stdout, stderr or arbitrary command arguments.
+  function reject(kind,error,exit) {
+    write(p.receipt,{format:2,pass:false,started,version:before.id,kind,exit,
+      contract:saved?digest(JSON.stringify(saved)):null});
+    throw error;
+  }
+  let result;
+  try {
+    result=launch(argv,{cwd:p.dir,shell:false,windowsHide:true,encoding:'utf8',
+      stdio:['ignore','pipe',automatic?'ignore':'inherit'],maxBuffer:32*1024*1024,
+      timeout:automatic?80000:undefined});
+  } catch(error) { reject('blocked',error); }
+  if(result.error) reject('blocked',result.error);
   if(!automatic && result.stdout) process.stdout.write(result.stdout);
-  if(result.status!==0) throw Error('检查未通过，退出码 '+(result.status??result.signal)+'。');
+  if(result.status!==0) reject(result.status===null?'blocked':'failed',
+    Error('检查未通过，退出码 '+(result.status??result.signal)+'。'),result.status);
   const after=snapshot(p);
   if(after.id!==before.id){
     const names=changed(p,before,after);
@@ -204,8 +230,14 @@ function run(p,argv,automatic=false,register=false) {
     throw Error('运行期间工作树变化，结果作废。'+(summary||'HEAD 发生变化')+
       (names.length>6?' 等 '+names.length+' 项':'')+'。请核对后重验。');
   }
-  const cases=collect(result.stdout);
-  if(saved) requireCases(saved.cases,cases);
+  let cases;
+  try {
+    cases=collect(result.stdout);
+    if(saved) requireCases(saved.cases,cases);
+  } catch(error) {
+    const failed=/^(?:not ok\b|# fail [1-9])/m.test(result.stdout);
+    reject(failed?'failed':'invalid',error);
+  }
   const policy=register?{format:2,argv,cases}:saved;
   if(register) write(p.binding,policy);
   const receipt={format:2,pass:true,started,count:cases.length,label:describe(argv),version:before.id,
@@ -213,7 +245,7 @@ function run(p,argv,automatic=false,register=false) {
   write(p.receipt,receipt);
   return receipt;
 }
-module.exports={home,read,write,digest,project,snapshot,changed,sensitive,testRisk,binding,evidence,run};
+module.exports={home,read,write,digest,project,snapshot,changed,sensitive,testRisk,binding,evidence,failure,run};
 if (require.main===module) {
   try {
     const [mode,sep,...args]=process.argv.slice(2);
@@ -221,7 +253,7 @@ if (require.main===module) {
     if(!p) throw Error('当前目录没有 Git 工作树，请直接运行项目检查并手工核验。');
     if(mode==='status'){
       const snap=snapshot(p), ok=evidence(p,snap);
-      console.log(snap.id.slice(0,12),ok||'缺少当前版本的有效记录');
+      console.log(snap.id.slice(0,12),ok||failure(p,snap)?.message||'缺少当前版本的有效记录');
       if(!ok) process.exitCode=1;
     } else if(mode==='unbind'){
       fs.rmSync(p.binding,{force:true});fs.rmSync(p.receipt,{force:true});

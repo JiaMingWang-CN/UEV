@@ -50,7 +50,7 @@ node install.cjs --cursor-cloud --force /path/to/repo   # 更新；不加 --forc
 
 - **没有 `sessionStart` 时的默认约定**：`alwaysApply` 规则从第一轮起就在模型上下文里，包括钩子不运行的只读探索回合。
 - **没有 `sessionStart` 或没触发提示钩子的基线**：`beforeSubmitPrompt` 会记录基线；若环境从只读切换为可写后才开始跑钩子（本轮没经过 `beforeSubmitPrompt`），首个 `preToolUse` 或 `beforeShellExecution` 会在首次修改或执行命令前惰性记录基线。
-- **续跑不丢基线**：`stop` 返回 `followup_message`（未通过验收或记忆提醒）时，UEV 会记下这段原文。若宿主随后针对自动提交的 follow-up 再次触发 `beforeSubmitPrompt`，UEV 只清除续跑标记，不重置基线和重试计数，避免把未验证的改动洗成新起点。
+- **续跑不丢基线**：`stop` 返回 `followup_message`（未通过验收）时，UEV 会记下这段原文。若宿主随后针对自动提交的 follow-up 再次触发 `beforeSubmitPrompt`，UEV 只清除续跑标记，不重置基线和重试计数，避免把未验证的改动洗成新起点。
 - **多仓基线**：同一云端会话里不同仓库的钩子共享 `conversation_id`；UEV 按仓库分别保留基线（按 `generation_id` 合并并在工具事件里补充新仓库），不会互相覆盖。
 
 云端仍存在的限制：
@@ -71,7 +71,7 @@ node install.cjs --cursor-cloud --force /path/to/repo   # 更新；不加 --forc
 | 拦截破坏性 Git | `PreToolUse` 匹配 `Bash` / `run_terminal_command`，用 `{ "decision": "deny", "reason": "..." }` 拒绝。 | `beforeShellExecution` 与 `preToolUse`（`Shell`），用 `{ "permission": "deny" }` 拒绝。 |
 | 回合结束验收 | `Stop` 且 `reason` 为 `end_turn`。`{ "decision": "block", "reason": "..." }` 会让代理继续工作。成功提示写到 stderr，因为 Stop 的 `additionalContext` 会让回合继续。若仍有 `backgroundTasks`，保留基线。 | `stop` 且 `status` 为 `completed`。非空 `followup_message` 会继续循环。 |
 
-子代理仍受 Git 守卫约束。回合结束验收和项目记忆提醒只作用于主代理。
+子代理仍受 Git 守卫约束。回合结束验收只作用于主代理。
 
 ## 历史与召回
 

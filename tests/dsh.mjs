@@ -61,26 +61,14 @@ async function preStep(rec, agent, turn, step, messages = []) {
     assert.equal(decision.kind, 'enter');
   }
 }
-async function stopTurn(rec, agent, turn, drainMemory = true) {
-  const runOnce = async () => {
-    const steered = [];
-    const proxy = Object.create(agent);
-    proxy.steer = message => { steered.push(message); };
-    for (const listener of rec.listeners.get('agent/turn-stopping') || []) {
-      await listener({ agent: proxy, turn, signal: new AbortController().signal });
-    }
-    return steered;
-  };
-  const first = await runOnce();
-  // Project memory is enabled by default: non-memory tests drain one pure
-  // memory-review steer; memory tests pass drainMemory=false to inspect it.
-  const isMemoryReview = s => (s.content?.[0]?.text || '').startsWith('Check only project memory');
-  if (drainMemory && first.length && first.every(isMemoryReview)) {
-    const second = await runOnce();
-    assert.ok(!second.some(isMemoryReview), 'memory review steered more than once for one turn');
-    return second;
+async function stopTurn(rec, agent, turn) {
+  const steered = [];
+  const proxy = Object.create(agent);
+  proxy.steer = message => { steered.push(message); };
+  for (const listener of rec.listeners.get('agent/turn-stopping') || []) {
+    await listener({ agent: proxy, turn, signal: new AbortController().signal });
   }
-  return first;
+  return steered;
 }
 async function callTool(rec, agent, args) {
   const tool = rec.tools.get('uev_check');
@@ -231,6 +219,23 @@ try {
     assert.equal(result.ok, true, result.output);
   });
 
+  await test('Host launch failures do not repeatedly start a bound runner without a receipt', async () => {
+    const { default: core } = await import(pathToFileURL(path.join(root, 'hooks/core.cjs')).href);
+    const file = turnFile('blocked-launch');
+    core.check.write(file, core.newTurn(repoA));
+    put(repoA, 'blocked.js', 'first');
+    let calls = 0;
+    const options = { runBound: () => { calls++; throw Error('sandbox denied execution'); } };
+    const first = await core.finishTurn(file, options);
+    assert.equal(first.action, 'block');
+    assert.match(first.reason, /验收受阻.*sandbox denied execution/);
+    const last = await core.finishTurn(file, options);
+    assert.equal(last.terminated, true);
+    assert.match(last.notice, /自动验收已受阻/);
+    assert.equal(calls, 1);
+    assert.equal(fs.existsSync(file), false);
+  });
+
   await test('A session that moves to another repository verifies both projects', async () => {
     const main = agent('dsh-turn-2');
     cwdRef.cwd = repoA;
@@ -261,11 +266,10 @@ try {
     put(repoA, 'value.txt', 'still broken');
     let steered = await stopTurn(rec, main, 1);
     assert.equal(steered.length, 1);
+    assert.match(steered[0].content[0].text, /检查未通过，退出码/);
     steered = await stopTurn(rec, main, 1);
     assert.equal(steered.length, 1);
-    steered = await stopTurn(rec, main, 1);
-    assert.equal(steered.length, 1);
-    assert.match(steered[0].content[0].text, /终止自动重试/);
+    assert.match(steered[0].content[0].text, /终止自动重试.*检查未通过/);
     assert.doesNotMatch(steered[0].content[0].text, /Check only project memory/);
     assert.equal(fs.existsSync(turnFile('dsh-turn-3')), false);
     assert.deepEqual(await stopTurn(rec, main, 1), []);
@@ -300,7 +304,7 @@ try {
     });
   }
 
-  await test('Project memory follows the active workspace and steers once after verification', async () => {
+  await test('Project memory follows the active workspace without replacing the final answer', async () => {
     const main = agent('memory');
     const section = rec.sections.find(s => s.name === 'uev:defaults');
     cwdRef.cwd = repoA;
@@ -310,8 +314,7 @@ try {
     assert.doesNotMatch(context, /Private body/);
     for (const turn of [1, 2]) {
       await preStep(rec, main, turn, 1, turn === 1 ? [{ role: 'user', content: [{ type: 'text', text: '同意，就这么做' }] }] : []);
-      const steer = await stopTurn(rec, main, turn, false);
-      assert.match(steer[0].content[0].text, /Check only project memory/);
+      assert.match(section.text(main), /silently review project memory/);
       assert.deepEqual(await stopTurn(rec, main, turn), []);
     }
     cwdRef.cwd = repoB;

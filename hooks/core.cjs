@@ -91,17 +91,8 @@ async function finishTurn(file, options = {}) {
   const { runBound, missingNotice = '', maxBlocks = 2 } = options;
   const data = check.read(file);
   if (!data) return { action: 'allow', notice: missingNotice || undefined };
-  const cleanup = () => { try { fs.rmSync(file, { force: true }); } catch {} };
   const finish = result => {
-    if (!data.memoryReminded && !options.skipMemory && !result.terminated) {
-      data.memoryReminded = true;
-      data.continuing = true;
-      check.write(file, data);
-      const script = require.resolve('../skills/understand/scripts/memory.cjs');
-      const alert = result.warning ? result.notice + '\n' : '';
-      return { action: 'block', reason: alert + 'Check only project memory for durable decisions, recurring pitfalls or outdated guidance. Ignore personal preferences and routine progress. Skip handled or declined updates. Propose specific changes once or finish silently. Only after approval, use node ' + JSON.stringify(script) + ' --help for edits.' };
-    }
-    cleanup();
+    try { fs.rmSync(file, { force: true }); } catch {}
     return result;
   };
   const entries = entriesOf(data);
@@ -115,6 +106,14 @@ async function finishTurn(file, options = {}) {
   }
 
   const reasons = [];
+  let repeatedFailures = 0;
+  function reportFailure(dir, snap, failure, caution) {
+    data.failures ??= {};
+    const key = snap.id + ':' + failure.kind;
+    if (data.failures[dir] === key) repeatedFailures++;
+    data.failures[dir] = key;
+    reasons.push(caution + failure.message + ' 修复原因后再验收。无法继续时直接报告失败或阻塞及未验证范围，不要重复执行同一检查。');
+  }
   const notices = [];
   const reviews = [];
 
@@ -139,15 +138,27 @@ async function finishTurn(file, options = {}) {
     const snap = scan.partial ? check.snapshot(p) : scan;
     let evidence = check.evidence(p, snap, data.start);
     if (!evidence) {
+      const failure = check.failure(p, snap, data.start);
+      if (failure) {
+        reportFailure(p.dir, snap, failure, caution);
+        continue;
+      }
       if (!saved) {
         reasons.push(caution + '缺少当前版本的完整测试报告。请运行 node ' + JSON.stringify(cli) + ' run -- <实际测试命令及平铺 TAP 参数>。不支持时说明未自动验证的范围。');
+        continue;
+      }
+      // A host timeout or sandbox may prevent the checker from writing a receipt at all.
+      if (data.failures?.[p.dir] === snap.id + ':blocked') {
+        reportFailure(p.dir, snap, {kind:'blocked', message:'本轮当前版本的自动验收已受阻。'}, caution);
         continue;
       }
       try {
         if (typeof runBound !== 'function') throw Error('当前环境不能自动运行已登记的检查。');
         await runBound(p, saved.argv);
       } catch (e) {
-        reasons.push(caution + (e && e.message ? e.message : String(e)) + ' 运行 node ' + JSON.stringify(cli) + ' run 查看输出。');
+        const failed = check.failure(p, snap, data.start);
+        reportFailure(p.dir, snap, failed || { kind: 'blocked',
+          message: '验收受阻：' + (e?.message || String(e)) }, caution);
         continue;
       }
       evidence = check.evidence(p, snap, data.start);
@@ -173,7 +184,7 @@ async function finishTurn(file, options = {}) {
   const review = reviews.join(' ');
   if (reasons.length) {
     const why = [...reasons, ...reviews].join(' ');
-    if ((data.blocks || 0) >= maxBlocks) {
+    if (repeatedFailures === reasons.length || (data.blocks || 0) >= maxBlocks) {
       const notice = 'UEV 未通过，终止自动重试。' + why;
       return finish({ action: 'allow', notice, terminated: true });
     }
