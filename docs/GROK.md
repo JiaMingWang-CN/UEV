@@ -41,7 +41,7 @@ node install.cjs --cursor-cloud --force /path/to/repo   # update; non-force refu
 The flag writes three managed pieces into the target repository (default: current directory):
 
 - `.cursor/uev/`: a self-contained runtime (`hooks/grok.cjs`, `core.cjs`, `policy.cjs`, `io.cjs`, and `skills/`).
-- `.cursor/rules/uev-cloud.mdc`: an `alwaysApply: true` project rule carrying `defaults.md`, the usage defaults, the checker command (`node .cursor/uev/skills/verify/scripts/check.cjs`), and pointers to `execute`, `verify` and manually invoked `acceptance` `SKILL.md` files.
+- `.cursor/rules/uev-cloud.mdc`: an `alwaysApply: true` project rule carrying `defaults.md`, the usage defaults, the checker command (`node .cursor/uev/skills/verify/scripts/check.cjs`), and pointers to `execute`, `verify` and manually invoked `acceptance` and `simplify` `SKILL.md` files.
 - `.cursor/hooks.json`: command hooks with project-root-relative paths (`node ".cursor/uev/hooks/grok.cjs"`), merging with and preserving non-UEV entries. Wired events are `sessionStart` (ignored by managed cloud, used by local and Self-Hosted workers), `beforeSubmitPrompt`, `beforeShellExecution` (`failClosed: true`), `preToolUse` (`failClosed: true`, no matcher so baselines are captured before edits of any tool), and `stop` (`loop_limit: 5`).
 
 **Commit and push all three paths to the branch your cloud agents run** before starting a new cloud session. Installing into each repository is required in multi-repo environments; each repo's `.cursor/hooks.json` runs from that repo's folder.
@@ -66,7 +66,7 @@ Both surfaces run [`hooks/grok.cjs`](https://github.com/JiaMingWang-CN/UEV/blob/
 
 | role | Terminal UI | Agents Window |
 | --- | --- | --- |
-| load defaults and project memory | `SessionStart` emits Claude-style `additionalContext`. Current Terminal UI docs treat SessionStart stdout as passive, so the four skills remain the reliable delivery path. | `sessionStart` returns `additional_context`. Managed cloud agents do not run `sessionStart`; use `--cursor-cloud` so an `alwaysApply` rule supplies defaults and repository hooks supply enforcement. |
+| load defaults and project memory | `SessionStart` emits Claude-style `additionalContext`. Current Terminal UI docs treat SessionStart stdout as passive, so the five skills remain the reliable delivery path. | `sessionStart` returns `additional_context`. Managed cloud agents do not run `sessionStart`; use `--cursor-cloud` so an `alwaysApply` rule supplies defaults and repository hooks supply enforcement. |
 | snapshot git baseline | `UserPromptSubmit` records the turn. An allowing Terminal UI hook cannot inject `additionalContext`. | `beforeSubmitPrompt` records the turn and returns `{ "continue": true }`. This event cannot inject model context. |
 | block destructive git | `PreToolUse` on `Bash` / `run_terminal_command`. Deny with `{ "decision": "deny", "reason": "..." }`. | `beforeShellExecution` and `preToolUse` (`Shell`). Deny with `{ "permission": "deny" }`. |
 | verify before the turn ends | `Stop` with `reason: "end_turn"`. `{ "decision": "block", "reason": "..." }` keeps the agent working. Success notices go to stderr because Stop `additionalContext` would continue the turn. Pending `backgroundTasks` keep the baseline. | `stop` with `status: "completed"`. A non-empty `followup_message` continues the loop. |

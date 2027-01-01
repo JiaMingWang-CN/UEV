@@ -203,7 +203,7 @@ if (rawArgs[0] === '--cursor-cloud' || rawArgs[0] === '--grok-cloud') {
     usage,
     '',
     'UEV checker command in this repository: `' + checkerCmd + ' run` (use `run -- <test command>` before registering or for unregistered checks).',
-    'Skills bundled in this repository: read `' + bundleRel + '/skills/execute/SKILL.md` for delivery and `' + bundleRel + '/skills/verify/SKILL.md` before handover. When the user asks for acceptance, read `' + bundleRel + '/skills/acceptance/SKILL.md`. Project memories, when present, live under `memory/`.',
+    'Skills bundled in this repository: read `' + bundleRel + '/skills/execute/SKILL.md` for delivery and `' + bundleRel + '/skills/verify/SKILL.md` before handover. When the user asks for acceptance, read `' + bundleRel + '/skills/acceptance/SKILL.md`. Only on explicit invocation of simplify, read `' + bundleRel + '/skills/simplify/SKILL.md`. Project memories, when present, live under `memory/`.',
     '',
   ].join('\n');
   const version = (() => {
@@ -250,7 +250,7 @@ if (rawArgs.length !== 1 || rawArgs[0].startsWith('-')) {
   process.exit(1);
 }
 const target = path.resolve(rawArgs[0]);
-const names = ['understand', 'execute', 'verify', 'acceptance'];
+const names = ['understand', 'execute', 'verify', 'acceptance', 'simplify'];
 for (const name of names) {
   const dest = path.join(target, name);
   if (fs.lstatSync(dest, { throwIfNoEntry: false })) {
@@ -263,4 +263,4 @@ for (const name of names) {
   fs.cpSync(path.join(__dirname, 'skills', name), path.join(target, name),
     { recursive: true, force: false, errorOnExist: true });
 }
-console.log('已复制 understand、execute、verify、acceptance 到 ' + target);
+console.log('已复制 understand、execute、verify、acceptance、simplify 到 ' + target);

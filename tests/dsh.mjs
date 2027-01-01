@@ -107,9 +107,11 @@ try {
     assert.match(fs.readFileSync(path.join(root, 'dsh', 'icon.svg'), 'utf8'), /<svg[^>]+viewBox="0 0 36 36"/);
   });
 
-  await test('Registers the four skills with their invocation policy and resources', () => {
-    assert.deepEqual(rec.skills.map(skill => skill.name).sort(), ['acceptance', 'execute', 'understand', 'verify']);
+  await test('Registers the five skills with their invocation policy and resources', () => {
+    assert.deepEqual(rec.skills.map(skill => skill.name).sort(), ['acceptance', 'execute', 'simplify', 'understand', 'verify']);
     const understand = rec.skills.find(skill => skill.name === 'understand');
+    assert.deepEqual(rec.skills.find(skill => skill.name === 'simplify').invocation,
+      { modelInvocable: false, userInvocable: true });
     const acceptance = rec.skills.find(skill => skill.name === 'acceptance');
     assert.deepEqual(acceptance.invocation, { modelInvocable: false, userInvocable: true });
     assert.ok(fs.existsSync(path.join(acceptance.resourceBase.path, 'scripts/control.mjs')));

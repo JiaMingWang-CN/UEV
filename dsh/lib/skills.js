@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SKILL_FOLDERS = Object.freeze(['understand', 'execute', 'verify', 'acceptance']);
+export const SKILL_FOLDERS = Object.freeze(['understand', 'execute', 'verify', 'acceptance', 'simplify']);
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const TRUTHY = /^(?:true|yes|on|1)$/i;
 

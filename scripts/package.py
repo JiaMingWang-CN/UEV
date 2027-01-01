@@ -69,8 +69,9 @@ for zp in (claude_zip, agy_zip, dsh_zip, grok_zip, codex_zip, portable_zip):
         assert z.testzip() is None, f"corrupt archive: {zp}"
         assert "tests/hosts.cjs" not in z.namelist(), f"source-only test in {zp}"
         skill_mds = [n for n in z.namelist() if n.endswith("/SKILL.md")]
-        assert len(skill_mds) == 4, f"expected 4 SKILL.md in {zp}, got {skill_mds}"
-        for script in ("skills/acceptance/SKILL.md", "skills/acceptance/agents/openai.yaml",
+        assert len(skill_mds) == 5, f"expected 5 SKILL.md in {zp}, got {skill_mds}"
+        for script in ("skills/simplify/SKILL.md", "skills/simplify/agents/openai.yaml",
+                       "skills/acceptance/SKILL.md", "skills/acceptance/agents/openai.yaml",
                        "skills/acceptance/scripts/control.mjs", "skills/acceptance/assets/journeys.mjs",
                        "skills/acceptance/references/feature-example.md", "skills/execute/scripts/recall.cjs", "skills/understand/scripts/memory.cjs",
                        "skills/understand/scripts/history.cjs"):

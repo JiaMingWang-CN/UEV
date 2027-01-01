@@ -1,6 +1,6 @@
 # uev
 
-四份技能和一组很薄的 Git 验收钩子，面向 AI 编程代理：**understand**、**execute**、**verify**、**acceptance**。现已提供 Claude Code、Antigravity（agy）、DeepSeek Harness（dsh）、Grok Build 和 Codex 的原生适配，以及其他 Markdown 宿主可用的便携技能。
+五份技能和一组很薄的 Git 验收钩子，面向 AI 编程代理：**understand**、**execute**、**verify**、**acceptance**、**simplify**。现已提供 Claude Code、Antigravity（agy）、DeepSeek Harness（dsh）、Grok Build 和 Codex 的原生适配，以及其他 Markdown 宿主可用的便携技能。
 
 **原因：** 用更多说明去补每一次代理失误，会撑大上下文，却仍拦不住跳过测试、或把“退出码 0”当成证据。uev 把说明写短（技能正文用英文，默认用简体中文回复），把强制检查放进代码。思路来自 [`pstack`](https://github.com/cursor/plugins/tree/main/pstack)，并保持零 npm 依赖。
 
@@ -63,6 +63,9 @@ node install.cjs "/path/to/project/.agents/skills"
 | `execute` | 自动或命令 | 交付改动、续做，或召回指定项目里的既有决定。 |
 | `verify` | 自动或命令 | 交付前核对完整 diff，并从真实入口验证行为。 |
 | [`acceptance`](./skills/acceptance/SKILL.md) | 仅手动 | 为项目建立或维护控制工具和功能地图，让代理能操作真实应用。 |
+| [`simplify`](./skills/simplify/SKILL.md) | 仅手动 | 清理死代码和冗余实现，逐批验证行为不变。 |
+
+Codex 输入 `$simplify`，Claude Code 和 AGY 输入 `/uev:simplify`，DSH 输入 `/simplify`。默认检查整个项目，也可指定目录，例如 `$simplify src/`。加上“只审查，不修改”可仅查看清理建议。
 
 ## 审核与交付
 

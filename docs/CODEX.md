@@ -4,7 +4,7 @@
 
 The root `plugin.json` declares `extensions.com.openai.hooks`. The compatibility manifest `.codex-plugin/plugin.json` uses the same `./hooks/codex.json` path. Review the four UEV hooks in `/hooks` after installing or updating. Enabled skills alone do not establish that hooks are trusted.
 
-Invoke `$acceptance` explicitly to build or maintain the project control tool and feature map. Its `agents/openai.yaml` disables implicit invocation.
+Invoke `$acceptance` explicitly to build or maintain the project control tool and feature map. Invoke `$simplify` to remove redundant code while preserving behavior. Both disable implicit invocation in `agents/openai.yaml`.
 
 Skills load from the plugin `skills/` directory, or from `~/.agents/skills/` and `.agents/skills/` when installed as portable skills. Personal mode defaults to `~/.agents/skills/<handle>-mode/SKILL.md`. Codex can keep `understand` manual-only with `agents/openai.yaml` (`policy.allow_implicit_invocation: false`); the shared skill already sets `disable-model-invocation: true`.
 

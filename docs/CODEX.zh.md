@@ -4,7 +4,7 @@
 
 根清单 `plugin.json` 通过 `extensions.com.openai.hooks` 指向 `./hooks/codex.json`，兼容清单 `.codex-plugin/plugin.json` 使用相同路径。安装或升级后，在 `/hooks` 中检查四个 UEV 钩子及其信任状态。技能可用不代表钩子已生效。
 
-手动调用 `$acceptance` 建立或维护项目的控制工具和功能地图，`agents/openai.yaml` 已禁用隐式调用。
+手动调用 `$acceptance` 建立或维护项目的控制工具和功能地图。手动调用 `$simplify` 清理冗余代码并保持行为不变。两者的 `agents/openai.yaml` 已禁用隐式调用。
 
 技能从插件 `skills/` 加载；便携安装则放到 `~/.agents/skills/` 或项目 `.agents/skills/`。个人模式默认写到 `~/.agents/skills/<handle>-mode/SKILL.md`。共享技能已设置 `disable-model-invocation: true`，`understand` 保持手动调用。
 

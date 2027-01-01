@@ -26,14 +26,19 @@ const cmd=(mode)=>[mode,'--',process.execPath,'--test','--test-reporter=tap','ch
 let count=0;
 function test(label,fn){fn();console.log('PASS',++count,label);}
 try {
-  test('Load shared defaults and keep the four skill bodies free of duplicate policy',()=>{
+  test('Load shared defaults and keep the five skill bodies free of duplicate policy',()=>{
     const start=hook('SessionStart',{source:'startup'}).hookSpecificOutput;
     assert.equal(start?.hookEventName,'SessionStart');
     const defaults=fs.readFileSync(path.resolve(__dirname,'../skills/understand/references/defaults.md'),'utf8').trim();
     assert.ok(start.additionalContext.includes(defaults));
     assert.match(defaults,/\bmislead\b/);
-    for(const name of ['understand','execute','verify','acceptance']){
+    for(const name of ['understand','execute','verify','acceptance','simplify']){
       const skill=fs.readFileSync(path.resolve(__dirname,'../skills',name,'SKILL.md'),'utf8');
+      if(name==='simplify'){
+        assert.match(skill,/^disable-model-invocation:\s*true$/m);
+        const policy=fs.readFileSync(path.resolve(__dirname,'../skills',name,'agents/openai.yaml'),'utf8');
+        assert.match(policy,/^  allow_implicit_invocation: false$/m);
+      }
       assert.match(skill,/references\/defaults\.md/);
       assert.doesNotMatch(skill,/mismain\x20agent|Reply in Simplified Chinese/);
     }
@@ -399,6 +404,7 @@ try {
       const installer=path.resolve(__dirname,'../install.cjs');
       const portable=path.join(base,'portable');
       run(process.execPath,[installer,portable]);
+      assert.ok(fs.existsSync(path.join(portable,'simplify/SKILL.md')));
       assert.ok(fs.existsSync(path.join(portable,'acceptance/assets/journeys.mjs')));
       assert.ok(fs.existsSync(path.join(portable,'acceptance/agents/openai.yaml')));
       const target=path.join(base,'agy-plugin-uev');

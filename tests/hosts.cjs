@@ -222,7 +222,7 @@ try {
     const hook = (report.hooks || []).find(item => item.source?.plugin_name === 'uev');
     assert.ok(hook, 'uev plugin hooks missing from grok inspect');
     assert.match(String(hook.target), /grok-tui\.json$/);
-    assert.equal(report.plugins.find(item => item.name === 'uev')?.provides?.skills, 4);
+    assert.equal(report.plugins.find(item => item.name === 'uev')?.provides?.skills, 5);
   });
 } finally {
   fs.rmSync(base, { recursive: true, force: true });

@@ -94,13 +94,14 @@ test('installer writes self-contained bundle, alwaysApply rule and project hooks
   for (const rel of [
     'hooks/grok.cjs', 'hooks/core.cjs', 'hooks/policy.cjs', 'hooks/io.cjs',
     'skills/verify/scripts/check.cjs', 'skills/understand/scripts/memory.cjs',
-    'skills/understand/references/defaults.md', 'skills/acceptance/SKILL.md', 'skills/acceptance/scripts/control.mjs', 'skills/execute/SKILL.md', 'skills/verify/SKILL.md',
+    'skills/understand/references/defaults.md', 'skills/simplify/SKILL.md', 'skills/acceptance/SKILL.md', 'skills/acceptance/scripts/control.mjs', 'skills/execute/SKILL.md', 'skills/verify/SKILL.md',
   ]) assert.ok(fs.existsSync(path.join(repo, '.cursor', 'uev', rel)), 'missing bundle file ' + rel);
 
   const rule = fs.readFileSync(path.join(repo, '.cursor', 'rules', 'uev-cloud.mdc'), 'utf8');
   assert.match(rule, /^alwaysApply: true$/m);
   const defaults = fs.readFileSync(path.join(root, 'skills', 'understand', 'references', 'defaults.md'), 'utf8').trim();
   assert.ok(rule.includes(defaults));
+  assert.ok(rule.includes('.cursor/uev/skills/simplify/SKILL.md'));
   assert.match(rule, /\.cursor\/uev\/skills\/verify\/scripts\/check\.cjs/);
 
   const merged = JSON.parse(fs.readFileSync(path.join(repo, '.cursor', 'hooks.json'), 'utf8'));

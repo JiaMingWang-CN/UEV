@@ -1,6 +1,6 @@
 # uev
 
-four small skills and a thin set of git-backed hooks for ai coding agents: **understand**, **execute**, **verify**, and **acceptance**. ships native adapters for claude code, antigravity (agy), deepseek harness (dsh), grok build, and codex, plus portable skills for any markdown host.
+five small skills and a thin set of git-backed hooks for ai coding agents: **understand**, **execute**, **verify**, **acceptance**, and **simplify**. ships native adapters for claude code, antigravity (agy), deepseek harness (dsh), grok build, and codex, plus portable skills for any markdown host.
 
 **why:** fixing every agent mistake with more prose bloats context and still leaves the agent free to skip tests or treat "exit code 0" as proof. uev keeps instructions short (written in english, replying in plain simplified chinese by default) and moves enforcement into code. inspired by [`pstack`](https://github.com/cursor/plugins/tree/main/pstack), stripped down to zero npm dependencies.
 
@@ -44,7 +44,7 @@ or extract `uev-antigravity-1.1.0.zip` into `~/.gemini/config/plugins/uev`.
 
 requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.1.0.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
 
-installs as `uev-dsh`. start a new session: all four skills work as `/understand`, `/execute`, `/verify`, `/acceptance`, while the model-facing skill catalog lists only `execute` and `verify` (`understand` and `acceptance` are manual-only); the host also gains the `uev_check` tool, the git guard, and turn-end verification. see [docs/DSH.md](./docs/DSH.md) for lifecycle, `uev_check`, config keys, and limits.
+installs as `uev-dsh`. start a new session: all five skills work as `/understand`, `/execute`, `/verify`, `/acceptance`, `/simplify`, while the model-facing skill catalog lists only `execute` and `verify` (`understand`, `acceptance` and `simplify` are manual-only); the host also gains the `uev_check` tool, the git guard, and turn-end verification. see [docs/DSH.md](./docs/DSH.md) for lifecycle, `uev_check`, config keys, and limits.
 
 ### grok build
 
@@ -79,7 +79,7 @@ see [docs/PORTABLE.md](./docs/PORTABLE.md) for portable setup details.
 
 ## skills
 
-all four skill bodies share [`skills/understand/references/defaults.md`](./skills/understand/references/defaults.md). by default, agents reply in simplified chinese, lead with the result, aim for 200 chinese characters and at most three key points, and explain unfamiliar terms in plain words.
+all five skill bodies share [`skills/understand/references/defaults.md`](./skills/understand/references/defaults.md). by default, agents reply in simplified chinese, lead with the result, aim for 200 chinese characters and at most three key points, and explain unfamiliar terms in plain words.
 
 | skill | trigger | use it when |
 |---|---|---|
@@ -87,8 +87,11 @@ all four skill bodies share [`skills/understand/references/defaults.md`](./skill
 | [`execute`](./skills/execute/SKILL.md) | auto or command | deliver changes, resume work or [recall](#recall) earlier decisions in a specified project. |
 | [`verify`](./skills/verify/SKILL.md) | auto or command | reviewing the full diff before handoff, verifying real behavior from the true entry point, flagging removed/skipped/weakened tests, or building a missing repeatable check. |
 | [`acceptance`](./skills/acceptance/SKILL.md) | manual only | build or maintain the project's own control tool and feature map, so agents can drive the real app. |
+| [`simplify`](./skills/simplify/SKILL.md) | manual only | remove verified dead code and redundancy while preserving behavior. |
 
-claude code and agy prefix commands as `/uev:understand`, `/uev:execute`, `/uev:verify`, `/uev:acceptance`; dsh uses bare names (`/understand`, `/execute`, `/verify`, `/acceptance`). simple tasks stay with the main agent; complex work may delegate bounded slices. if you ask to keep work in the main agent only, delegation is disabled for that entire scope (including retries and review).
+Use `$simplify src/` in Codex to limit cleanup to a directory. Omit the scope to inspect the project. Ask for review only to get findings without edits.
+
+claude code and agy prefix commands as `/uev:understand`, `/uev:execute`, `/uev:verify`, `/uev:acceptance`, `/uev:simplify`; dsh uses bare names (`/understand`, `/execute`, `/verify`, `/acceptance`, `/simplify`). simple tasks stay with the main agent; complex work may delegate bounded slices. if you ask to keep work in the main agent only, delegation is disabled for that entire scope (including retries and review).
 
 ## review and handoff
 

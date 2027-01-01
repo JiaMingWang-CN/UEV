@@ -1,10 +1,10 @@
 # uev 1.1.0 · portable agent skills
 
-four standalone markdown skills (`understand`, `execute`, `verify`, `acceptance`) sharing `skills/understand/references/defaults.md`. works on any host that reads markdown skills—if you already use a native adapter (claude code, antigravity, deepseek harness, grok build, or codex), don't install this portable copy twice.
+five standalone markdown skills (`understand`, `execute`, `verify`, `acceptance`, `simplify`) sharing `skills/understand/references/defaults.md`. works on any host that reads markdown skills—if you already use a native adapter (claude code, antigravity, deepseek harness, grok build, or codex), don't install this portable copy twice.
 
 ## install
 
-copy the four folders in `skills/` into your host's skills directory (prefer `.agents/skills/` at project root), or run the bundled installer (refuses to overwrite existing dirs, never edits global rules):
+copy the five folders in `skills/` into your host's skills directory (prefer `.agents/skills/` at project root), or run the bundled installer (refuses to overwrite existing dirs, never edits global rules):
 
 ```bash
 node install.cjs "/path/to/project/.agents/skills"
@@ -18,7 +18,7 @@ node install.cjs "/path/to/project/.agents/skills"
 
 if your host lacks automatic skill discovery, add this line to your project rules:
 
-> Read .agents/skills/understand/references/defaults.md once per context. Use execute for delivery and verify to check changes before handover. Run understand and acceptance only when the user explicitly invokes them. Keep discussions read-only.
+> Read .agents/skills/understand/references/defaults.md once per context. Use execute for delivery and verify to check changes before handover. Run understand, acceptance and simplify only when the user explicitly invokes them. Keep discussions read-only.
 
 ## optional memory and recall
 
@@ -26,7 +26,7 @@ Portable skills have no lifecycle hooks. Use understand to review project memory
 
 ### incremental learning
 
-Ask understand to mine authorized history for the current project and host. Use Node.js 24+ for every supported store. Keep the four skill folders together because `understand/scripts/history.cjs` uses the Execute and Verify helpers.
+Ask understand to mine authorized history for the current project and host. Use Node.js 24+ for every supported store. Keep the five skill folders together because `understand/scripts/history.cjs` uses the Execute and Verify helpers.
 
 The agent acknowledges each fully analyzed batch, even if no edits follow. New or edited user inputs in older sessions remain eligible. Incomplete batches can be retried. Only fingerprints are saved under `~/.uev/history/` (or `UEV_HOME/history/`), separated by project, host and session. Recall and current-session reflection leave progress unchanged. No project memory setup is required.
 

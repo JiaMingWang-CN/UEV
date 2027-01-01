@@ -14,7 +14,7 @@ function defaults() {
 
 // The one workflow summary every adapter injects. Hosts differ only in skill prefix and checker entry.
 function usage({ prefix = '', verification = 'After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.' } = {}) {
-  return `Use the ${prefix}execute skill for delivery and the ${prefix}verify skill to check changes before handover. Run ${prefix}understand and ${prefix}acceptance only when the user explicitly invokes them. Keep discussions read-only. ${verification}`;
+  return `Use the ${prefix}execute skill for delivery and the ${prefix}verify skill to check changes before handover. Run ${prefix}understand, ${prefix}acceptance and ${prefix}simplify only when the user explicitly invokes them. Keep discussions read-only. ${verification}`;
 }
 
 function projectContext(cwd) {
