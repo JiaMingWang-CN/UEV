@@ -1,0 +1,5 @@
+interface:
+  display_name: "Acceptance"
+  short_description: "Build the project control tool and feature map"
+policy:
+  allow_implicit_invocation: false

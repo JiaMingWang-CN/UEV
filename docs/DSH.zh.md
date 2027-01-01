@@ -8,7 +8,7 @@
 
 本地目录安装会让 profile 链接到这个包（`source: link:<该目录>`）：移动或删除该目录会使已安装插件失效。bundle 安装名为 `uev-dsh`；新开会话即可加载。停用 `uev-dsh` 会移除它的贡献，但不会删除 `~/.uev`。
 
-三个技能都可通过 `/understand`、`/execute`、`/verify` 调用；模型技能目录只列出 `execute` 和 `verify`，`understand` 仅限用户调用。
+四个技能都可通过 `/understand`、`/execute`、`/verify`、`/acceptance` 调用；模型技能目录只列出 `execute` 和 `verify`，`understand` 和 `acceptance` 仅限用户调用。
 
 ## 记忆与历史
 
@@ -20,7 +20,7 @@
 
 | 贡献 | 机制 | 说明 |
 | --- | --- | --- |
-| `understand`、`execute`、`verify` | `ctx.skills.register` | 裸名，均可由用户调用；`understand` 仅限手动调用，不出现在模型目录中。 |
+| `understand`、`execute`、`verify`、`acceptance` | `ctx.skills.register` | 裸名，均可由用户调用；`understand` 和 `acceptance` 仅限手动调用，不出现在模型目录中。 |
 | `uev:defaults` 区段 | `ctx.systemPrompt.section` | 只作用于主代理，子代理跳过。 |
 | 破坏性 Git 命令守卫 | `ctx.tools.guard` | 同步拦截 `bash`、`pwsh`（`command`）和 `terminal_send`（`text`），覆盖子代理和程序化调用。 |
 | `uev_check` 工具 | `ctx.tools.register` | 封装 `check.cjs` 的 `run`、`bind`、`status`、`unbind`。 |
@@ -64,7 +64,7 @@ uev_check { action: "unbind" }
 | `guardDestructiveGit` | `true` | 启用同步的破坏性 Git 命令守卫。 |
 | `enforce` | `true` | 记录回合基线并在回合结束时验收。 |
 | `defaults` | `true` | 注入 `uev:defaults` 系统提示词区段，包含可用的项目记忆摘要。 |
-| `skills` | `true` | 注册三个内置技能。 |
+| `skills` | `true` | 注册四个内置技能。 |
 | `checkerTool` | `true` | 注册 `uev_check` 工具。 |
 | `autoRunBoundChecks` | `true` | 缺少证据时在回合结束自动运行已登记的检查。 |
 | `autoRunTimeoutMs` | `90000` | 单次自动检查的超时时间（毫秒）。 |

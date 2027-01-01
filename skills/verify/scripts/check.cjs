@@ -70,7 +70,7 @@ function changed(p, base, now) {
   }
   return [...names];
 }
-const sensitive=f=>/(^|[./_-])(tests?|spec|__tests__|hooks|ci|\.github|verify|check)([./_-]|$)/i.test(f);
+const sensitive=f=>/(^|[./_-])(tests?|spec|__tests__|hooks|ci|\.github|verify|check)([./_-]|$)|(^|\/)\.uev\/[\w-]+\.mjs$/i.test(f);
 function testRisk(p,head,names) {
   const candidates=names.filter(sensitive);
   const skip=/\.(skip|todo)\s*\(|\b(xdescribe|xit|xtest|pytest\.mark\.skip|unittest\.skip|SkipTest)\b|@Disabled\b/;

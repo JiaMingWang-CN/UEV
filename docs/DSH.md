@@ -1,6 +1,6 @@
 # uev in deepseek harness (dsh)
 
-`uev-dsh` is the native DeepSeek Harness host bundle (`engines.dsh`: `^0.4.1-alpha.1`). it shares `hooks/core.cjs`, `hooks/policy.cjs`, and `skills/verify/scripts/check.cjs` with the Claude Code and Antigravity adapters—see [../README.md](../README.md) for skill design, TAP verification rules, and shared state limits.
+`uev-dsh` is the native DeepSeek Harness host bundle (`engines.dsh`: `^0.4.1-alpha.1`). it shares `hooks/core.cjs`, `hooks/policy.cjs`, and `skills/verify/scripts/check.cjs` with the Claude Code and Antigravity adapters—see [../README.md](https://github.com/JiaMingWang-CN/UEV/blob/main/README.md) for skill design, TAP verification rules, and shared state limits.
 
 ## install
 
@@ -8,7 +8,7 @@ in the running profile open **Plugins** -> **Add plugin** and choose this reposi
 
 a local-directory install links the profile to this package (`source: link:<this directory>`): moving or deleting the directory breaks the installed plugin. the bundle installs as `uev-dsh`; start a new session to load it. disabling `uev-dsh` removes its contributions without deleting `~/.uev`.
 
-all three skills are available as `/understand`, `/execute`, and `/verify`. only `execute` and `verify` appear in the model-facing skill catalog; `understand` is user-invocable only.
+all four skills are available as `/understand`, `/execute`, `/verify`, and `/acceptance`. only `execute` and `verify` appear in the model-facing skill catalog; `understand` and `acceptance` are user-invocable only.
 
 ## memory and history
 
@@ -20,7 +20,7 @@ all three skills are available as `/understand`, `/execute`, and `/verify`. only
 
 | contribution | mechanism | notes |
 | --- | --- | --- |
-| `understand`, `execute`, `verify` | `ctx.skills.register` | bare names, all user-invocable; `understand` is manual-only and absent from the model catalog. |
+| `understand`, `execute`, `verify`, `acceptance` | `ctx.skills.register` | bare names, all user-invocable; `understand` and `acceptance` are manual-only and absent from the model catalog. |
 | `uev:defaults` section | `ctx.systemPrompt.section` | main agents only; skipped for subagents. |
 | destructive-git guard | `ctx.tools.guard` | synchronous on `bash`, `pwsh` (`command`), and `terminal_send` (`text`), including subagents and programmatic calls. |
 | `uev_check` tool | `ctx.tools.register` | wraps `check.cjs` with `run`, `bind`, `status`, `unbind`. |
@@ -64,7 +64,7 @@ override the `uev-dsh` row in your profile patch (no Config schema is exported t
 | `guardDestructiveGit` | `true` | enable synchronous destructive-git guard. |
 | `enforce` | `true` | Capture baselines and verify at turn end. |
 | `defaults` | `true` | inject the `uev:defaults` section including available project memory summaries. |
-| `skills` | `true` | register the three bundled skills. |
+| `skills` | `true` | register the four bundled skills. |
 | `checkerTool` | `true` | register the `uev_check` tool. |
 | `autoRunBoundChecks` | `true` | auto-run bound checks at turn end when evidence is missing. |
 | `autoRunTimeoutMs` | `90000` | timeout (ms) for one automatic bound-check run. |

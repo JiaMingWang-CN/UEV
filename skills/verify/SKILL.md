@@ -13,10 +13,20 @@ When working alone, identify the review as your own. A delegated reviewer report
 
 ## Check the current version
 
-1. Review the full diff and affected boundaries before finishing—check for duplicate controls or states, missed existing styles/conventions, accidental mutable returns, and removed or skipped tests, weaker assertions, changed baselines or edited check scripts. Explain material changes even when justified.
+1. When the implementation is ready, review the full diff and affected boundaries once—check for duplicate controls or states, missed existing styles/conventions, accidental mutable returns, and removed or skipped tests, weaker assertions, changed baselines or edited check scripts. Explain material changes even when justified.
 2. Confirm the expected tests ran. Exercise the real entry point. Check the complete result, including missing, duplicate or unintended effects. Use a failing example to prove the check notices a regression. Compare performance under matching conditions and refactors against prior behavior.
 3. For high-risk changes where delegation is allowed, use a fresh reviewer who did not implement the change. Share the original request, diff and reproducible evidence. Withhold the implementer's verdict to avoid bias. The main agent checks findings before acting. Keep routine checks local.
-4. Separate passed, failed and unverified outcomes. For review only, report reproducible issues by impact. Otherwise return failures for repair and verify again on the new version.
+4. Return confirmed blockers for repair when changes are in scope. After a minor fix, verify the original failure, affected behavior and possible regressions on the new version. Repeat the full review only for new behavior, a redesign or a large new diff. Always rerun required checks.
+
+## Decide when to stop
+
+Block delivery for demonstrated defects in intended behavior, failed required checks or incorrect shipped documentation. A pre-existing issue blocks only if the change copies it or newly exposes it. For review only, report all reproducible findings by impact without editing.
+
+Report FAIL for confirmed blockers and UNVERIFIED for missing evidence or pending review. List both when applicable. Once review is complete, evidence confirms the acceptance criteria, required checks pass and no blockers remain, stop with PASS or PASS WITH NOTES. Leave non-blocking improvements for follow-up.
+
+## Drive the real app
+
+If the project has `.uev/control.mjs`, use it instead of writing a one-off script. `node .uev/control.mjs --help` lists the commands and `.uev/features/` lists what users can do. Run the affected journeys and drive the affected manual entries. When an authorized change alters a mapped path, update its journey and entry with it. Changing an expected result needs the user's approval.
 
 ## Build a missing check
 

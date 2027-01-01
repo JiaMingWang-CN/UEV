@@ -95,10 +95,7 @@ async function runGate(input) {
       output({});
       return;
     }
-    const usage = isAgy
-      ? 'Use the execute skill for delivery and the verify skill for acceptance. Run the understand skill only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.'
-      : 'Use uev:execute for delivery and uev:verify for acceptance. Run uev:understand only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.';
-    injectContext(core.defaults() + '\n\n' + usage + core.memory.context(cwd));
+    injectContext(core.defaults() + '\n\n' + core.usage({ prefix: isAgy ? '' : 'uev:' }) + core.projectContext(cwd));
   }
 
   function begin() {

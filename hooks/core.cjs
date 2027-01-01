@@ -12,6 +12,26 @@ function defaults() {
   return fs.readFileSync(defaultsPath, 'utf8').trim();
 }
 
+// The one workflow summary every adapter injects. Hosts differ only in skill prefix and checker entry.
+function usage({ prefix = '', verification = 'After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.' } = {}) {
+  return `Use the ${prefix}execute skill for delivery and the ${prefix}verify skill to check changes before handover. Run ${prefix}understand and ${prefix}acceptance only when the user explicitly invokes them. Keep discussions read-only. ${verification}`;
+}
+
+function projectContext(cwd) {
+  let hint = '';
+  if (cwd) {
+    try {
+      const root = check.project(cwd)?.dir || cwd;
+      if (fs.lstatSync(path.join(root, '.uev', 'control.mjs'), { throwIfNoEntry: false })?.isFile()) {
+        hint = '\n\nThis project has an acceptance runner. When verifying changes, run node .uev/control.mjs list from the project root, then node .uev/control.mjs run for affected journeys before handover. Reuse these checks instead of writing a one-off replacement.';
+      }
+    } catch {
+      // An inaccessible project must not prevent startup.
+    }
+  }
+  return hint + memory.context(cwd);
+}
+
 function turnFile(sessionId, cwd) {
   return path.join(check.home, 'turns', check.digest(sessionId || cwd || 'default') + '.json');
 }
@@ -201,4 +221,4 @@ async function finishTurn(file, options = {}) {
   return finish({ action: 'allow', notice, ...(review ? { warning: review } : {}) });
 }
 
-module.exports = { check, cli, defaults, memory, turnFile, bindingDigest, capture, newTurn, trackProject, finishTurn };
+module.exports = { check, cli, defaults, usage, projectContext, memory, turnFile, bindingDigest, capture, newTurn, trackProject, finishTurn };

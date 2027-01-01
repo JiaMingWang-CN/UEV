@@ -1,7 +1,7 @@
 /**
  * UEV (understand, execute, verify) Host bundle plugin for DeepSeek Harness.
  *
- * It registers the three bundled skills, appends the shared response defaults to
+ * It registers the four bundled skills, appends the shared response defaults to
  * main-agent system prompts, guards direct destructive Git invocations, exposes
  * the bundled checker as the uev_check tool, and re-verifies worktree changes
  * before each turn closes.
@@ -65,7 +65,7 @@ function usageText(config) {
   const verification = config.checkerTool
     ? 'After changes, call uev_check with action run for a registered project, or action run plus command for a real test runner that prints flat TAP 13/14.'
     : 'After changes, run node <checker> run -- <test runner that prints flat TAP 13/14>.';
-  return 'Use the execute skill for delivery and the verify skill for acceptance. Run the understand skill only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. ' + verification;
+  return core.usage({ verification });
 }
 
 // A user-role steering notice, shaped like the messages DSH's own plugins inject.
@@ -135,7 +135,7 @@ export function apply(ctx, rawConfig = {}) {
         text: assembly => {
           const session = assembly?.session;
           if (!session || isSubagent({ session })) return '';
-          return defaultsText + '\n\n' + usageText(config) + core.memory.context(sessionDirectory(ctx, session));
+          return defaultsText + '\n\n' + usageText(config) + core.projectContext(sessionDirectory(ctx, session));
         },
       });
     });

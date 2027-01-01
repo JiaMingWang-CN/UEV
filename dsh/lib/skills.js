@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SKILL_FOLDERS = Object.freeze(['understand', 'execute', 'verify']);
+export const SKILL_FOLDERS = Object.freeze(['understand', 'execute', 'verify', 'acceptance']);
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const TRUTHY = /^(?:true|yes|on|1)$/i;
 
@@ -34,7 +34,7 @@ export function parseSkillFile(file) {
   };
 }
 
-/** Register the bundled understand/execute/verify skills on the calling DSH scope. */
+/** Register the bundled skills on the calling DSH scope. */
 export function registerSkills(scope, packageRoot) {
   for (const folder of SKILL_FOLDERS) {
     const directory = path.join(packageRoot, 'skills', folder);

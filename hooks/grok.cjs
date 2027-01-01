@@ -66,10 +66,6 @@ function isShellTool(name) {
   return !name || /^(Bash|Shell|run_terminal_command|PowerShell)$/i.test(name);
 }
 
-function usageText() {
-  return 'Use the execute skill for delivery and the verify skill for acceptance. Run the understand skill only when the user explicitly invokes it to calibrate preferences, goals or rules. Keep discussions read-only. After changes run node <checker> run for registered checks, otherwise run -- <test runner with flat TAP output>.';
-}
-
 async function runGrok(input) {
   const event = eventOf(input);
   const window = isWindow(input, event);
@@ -123,7 +119,7 @@ async function runGrok(input) {
       output({});
       return;
     }
-    inject(core.defaults() + '\n\n' + usageText() + '\n\nUEV checker ' + JSON.stringify(core.cli) + core.memory.context(cwd));
+    inject(core.defaults() + '\n\n' + core.usage() + '\n\nUEV checker ' + JSON.stringify(core.cli) + core.projectContext(cwd));
   }
 
   function begin() {

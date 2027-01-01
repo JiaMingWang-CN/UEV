@@ -94,7 +94,7 @@ test('installer writes self-contained bundle, alwaysApply rule and project hooks
   for (const rel of [
     'hooks/grok.cjs', 'hooks/core.cjs', 'hooks/policy.cjs', 'hooks/io.cjs',
     'skills/verify/scripts/check.cjs', 'skills/understand/scripts/memory.cjs',
-    'skills/understand/references/defaults.md', 'skills/execute/SKILL.md', 'skills/verify/SKILL.md',
+    'skills/understand/references/defaults.md', 'skills/acceptance/SKILL.md', 'skills/acceptance/scripts/control.mjs', 'skills/execute/SKILL.md', 'skills/verify/SKILL.md',
   ]) assert.ok(fs.existsSync(path.join(repo, '.cursor', 'uev', rel)), 'missing bundle file ' + rel);
 
   const rule = fs.readFileSync(path.join(repo, '.cursor', 'rules', 'uev-cloud.mdc'), 'utf8');

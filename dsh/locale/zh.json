@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "UEV 工作流",
-    "description": "注册 understand、execute、verify 三个技能、uev_check 验收工具、破坏性 Git 命令守卫，并在回合结束时验证需要证据的工作树改动。手动输入 /understand 校准规则；仅在你明确同意后登记受信任命令；运行时提示为简体中文，自动验收成功只写入 Host 日志。",
+    "description": "注册 understand、execute、verify、acceptance 四个技能、uev_check 验收工具、破坏性 Git 命令守卫，并在回合结束时验证需要证据的工作树改动。手动输入 /understand 校准规则；仅在你明确同意后登记受信任命令；运行时提示为简体中文，自动验收成功只写入 Host 日志。",
     "detail": "docs/DSH.zh.md"
   }
 }

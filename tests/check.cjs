@@ -26,13 +26,13 @@ const cmd=(mode)=>[mode,'--',process.execPath,'--test','--test-reporter=tap','ch
 let count=0;
 function test(label,fn){fn();console.log('PASS',++count,label);}
 try {
-  test('Load shared defaults and keep the three skill bodies free of duplicate policy',()=>{
+  test('Load shared defaults and keep the four skill bodies free of duplicate policy',()=>{
     const start=hook('SessionStart',{source:'startup'}).hookSpecificOutput;
     assert.equal(start?.hookEventName,'SessionStart');
     const defaults=fs.readFileSync(path.resolve(__dirname,'../skills/understand/references/defaults.md'),'utf8').trim();
     assert.ok(start.additionalContext.includes(defaults));
     assert.match(defaults,/\bmislead\b/);
-    for(const name of ['understand','execute','verify']){
+    for(const name of ['understand','execute','verify','acceptance']){
       const skill=fs.readFileSync(path.resolve(__dirname,'../skills',name,'SKILL.md'),'utf8');
       assert.match(skill,/references\/defaults\.md/);
       assert.doesNotMatch(skill,/mismain\x20agent|Reply in Simplified Chinese/);
@@ -292,6 +292,19 @@ try {
     assert.doesNotMatch(out.injectSteps[0].systemMessage.systemMessage,/uev:execute/);
     assert.deepEqual(agyHook('SessionStart',{parentConversationId:'parent-1'}),{});
   });
+  test('AGY only advertises a real project runner, including from nested directories',()=>{
+    const root=fs.mkdtempSync(path.join(base,'runner ')), cwd=path.join(root,'src');
+    fs.mkdirSync(cwd);
+    run('git',['-C',root,'init','-q']);
+    const message=()=>agyHook('SessionStart',{cwd,workspacePaths:[cwd]}).injectSteps[0].systemMessage.systemMessage;
+    const runner=path.join(root,'.uev','control.mjs');
+    assert.doesNotMatch(message(),/control\.mjs/);
+    fs.mkdirSync(runner,{recursive:true});
+    assert.doesNotMatch(message(),/control\.mjs/);
+    fs.rmdirSync(runner);
+    fs.writeFileSync(runner,"throw Error('must not run during startup')");
+    assert.match(message(),/node \.uev\/control\.mjs list.*node \.uev\/control\.mjs run/);
+  });
   test('AGY PreInvocation gates on invocationNum 0, skips subagents and empty workspace',()=>{
     const out0=agyHook('PreInvocation',{invocationNum:0,lastUserInput:'edit a'});
     assert.deepEqual(Object.keys(out0),['injectSteps']);
@@ -384,6 +397,10 @@ try {
   if(fs.existsSync(path.resolve(__dirname,'../install.cjs')) && fs.existsSync(path.resolve(__dirname,'../hooks.json'))){
     test('install.cjs --agy installs native plugin, protects existing dir and updates with --force',()=>{
       const installer=path.resolve(__dirname,'../install.cjs');
+      const portable=path.join(base,'portable');
+      run(process.execPath,[installer,portable]);
+      assert.ok(fs.existsSync(path.join(portable,'acceptance/assets/journeys.mjs')));
+      assert.ok(fs.existsSync(path.join(portable,'acceptance/agents/openai.yaml')));
       const target=path.join(base,'agy-plugin-uev');
       run(process.execPath,[installer,'--agy',target]);
       for(const rel of ['plugin.json','hooks.json','hooks/gate.cjs','hooks/core.cjs','hooks/policy.cjs','skills/understand/SKILL.md','skills/execute/SKILL.md','skills/verify/SKILL.md']){
@@ -393,6 +410,20 @@ try {
       assert.match(run(process.execPath,[installer,'--agy',target],undefined,1),/已存在/);
       run(process.execPath,[installer,'--agy','--force',target]);
       assert.ok(fs.existsSync(path.join(target,'hooks.json')));
+    });
+  }
+  test('Edited journeys are reviewed like tests, feature maps stay plain Markdown',()=>{
+    const {sensitive}=require('../skills/verify/scripts/check.cjs');
+    assert.ok(sensitive('.uev/journeys.mjs'));
+    assert.ok(sensitive('packages/app/.uev/control.mjs'));
+    assert.ok(!sensitive('.uev/features/notes.md'));
+  });
+  const acceptanceSuite=path.resolve(__dirname,'acceptance.cjs');
+  if(fs.existsSync(acceptanceSuite)){
+    test('Acceptance control runner passes its live-app suite',()=>{
+      const r=spawnSync(process.execPath,['--test','--test-reporter=tap',acceptanceSuite],{encoding:'utf8',timeout:120000,env});
+      assert.equal(r.status,0,(r.error?.message||'')+r.stdout+r.stderr);
+      assert.match(r.stdout,/^# pass [1-9]/m);
     });
   }
   const dshSuite=path.resolve(__dirname,'dsh.mjs');

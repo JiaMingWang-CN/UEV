@@ -41,7 +41,7 @@ node install.cjs --cursor-cloud --force /path/to/repo   # 更新；不加 --forc
 安装器会在目标仓库（默认当前目录）写入三部分：
 
 - `.cursor/uev/`：自包含运行时（`hooks/grok.cjs`、`core.cjs`、`policy.cjs`、`io.cjs` 以及 `skills/`）。
-- `.cursor/rules/uev-cloud.mdc`：`alwaysApply: true` 项目规则，包含默认约定、使用要求、检查器命令（`node .cursor/uev/skills/verify/scripts/check.cjs`）以及 `execute`、`verify` 的 `SKILL.md` 路径。
+- `.cursor/rules/uev-cloud.mdc`：`alwaysApply: true` 项目规则，包含默认约定、使用要求、检查器命令（`node .cursor/uev/skills/verify/scripts/check.cjs`）以及 `execute`、`verify` 和手动调用的 `acceptance` 的 `SKILL.md` 路径。
 - `.cursor/hooks.json`：使用相对于项目根目录路径的命令钩子（`node ".cursor/uev/hooks/grok.cjs"`），保留并合并你原有的非 UEV 钩子。事件包括 `sessionStart`（托管云端忽略，本地和自托管 worker 使用）、`beforeSubmitPrompt`、`beforeShellExecution`（`failClosed: true`）、`preToolUse`（`failClosed: true`，不设 matcher，以便任何写文件工具前先记录基线）和 `stop`（`loop_limit: 5`）。
 
 **开始前必须把这三处提交并推送到云端代理使用的分支。** 多仓环境需要对每个仓库分别安装；每个仓库的 `.cursor/hooks.json` 会从各自仓库目录执行。
@@ -62,11 +62,11 @@ node install.cjs --cursor-cloud --force /path/to/repo   # 更新；不加 --forc
 
 ## 生命周期
 
-两个表面都运行 [`hooks/grok.cjs`](../hooks/grok.cjs)。Grok Build 2.0.31 会先读根目录 `plugin.json`，再读 `.grok-plugin/plugin.json`。根清单没有 `hooks` 覆盖项，因此直接安装整个仓库时会回退到 `hooks/hooks.json`。该文件现在启动 [`hooks/dispatch.cjs`](../hooks/dispatch.cjs)，把 Grok 载荷交给 `grok.cjs`。`node install.cjs --grok` 不复制根目录 `plugin.json`，所以 `grok inspect` 会直接加载 `hooks/grok-tui.json`。
+两个表面都运行 [`hooks/grok.cjs`](https://github.com/JiaMingWang-CN/UEV/blob/main/hooks/grok.cjs)。Grok Build 2.0.31 会先读根目录 `plugin.json`，再读 `.grok-plugin/plugin.json`。根清单没有 `hooks` 覆盖项，因此直接安装整个仓库时会回退到 `hooks/hooks.json`。该文件现在启动 [`hooks/dispatch.cjs`](https://github.com/JiaMingWang-CN/UEV/blob/main/hooks/dispatch.cjs)，把 Grok 载荷交给 `grok.cjs`。`node install.cjs --grok` 不复制根目录 `plugin.json`，所以 `grok inspect` 会直接加载 `hooks/grok-tui.json`。
 
 | 作用 | 终端界面 | Agents Window |
 | --- | --- | --- |
-| 加载默认约定和项目记忆 | `SessionStart` 按 Claude 风格返回 `additionalContext`。当前终端文档把 SessionStart 的 stdout 视为旁路输出，因此三个技能仍是可靠的注入路径。 | `sessionStart` 返回 `additional_context`。托管云端不运行 `sessionStart`；请用 `--cursor-cloud` 让 `alwaysApply` 规则提供默认约定、仓库钩子提供强制检查。 |
+| 加载默认约定和项目记忆 | `SessionStart` 按 Claude 风格返回 `additionalContext`。当前终端文档把 SessionStart 的 stdout 视为旁路输出，因此四个技能仍是可靠的注入路径。 | `sessionStart` 返回 `additional_context`。托管云端不运行 `sessionStart`；请用 `--cursor-cloud` 让 `alwaysApply` 规则提供默认约定、仓库钩子提供强制检查。 |
 | 记录 Git 基线 | `UserPromptSubmit` 记录本轮起点。终端界面在放行时会丢弃该钩子的 stdout，因此不能靠它注入上下文。 | `beforeSubmitPrompt` 记录本轮起点并返回 `{ "continue": true }`。该事件不能向模型注入上下文。 |
 | 拦截破坏性 Git | `PreToolUse` 匹配 `Bash` / `run_terminal_command`，用 `{ "decision": "deny", "reason": "..." }` 拒绝。 | `beforeShellExecution` 与 `preToolUse`（`Shell`），用 `{ "permission": "deny" }` 拒绝。 |
 | 回合结束验收 | `Stop` 且 `reason` 为 `end_turn`。`{ "decision": "block", "reason": "..." }` 会让代理继续工作。成功提示写到 stderr，因为 Stop 的 `additionalContext` 会让回合继续。若仍有 `backgroundTasks`，保留基线。 | `stop` 且 `status` 为 `completed`。非空 `followup_message` 会继续循环。 |

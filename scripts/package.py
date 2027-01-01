@@ -21,22 +21,22 @@ portable_zip = dist / f"uev-portable-{version}.zip"
 # that can run without the rest of the source tree. The cross-host suite
 # tests/hosts.cjs needs every host manifest and runs in the source tree only.
 claude_includes = [".claude-plugin", "plugin.json", "LICENSE", "hooks", "skills",
-                   "tests/check.cjs", "tests/memory.cjs", "docs", "README.md"]
+                   "tests/check.cjs", "tests/memory.cjs", "tests/acceptance.cjs", "docs", "README.md"]
 agy_includes = ["plugin.json", "hooks.json", "LICENSE", "README.md", "install.cjs",
                 "hooks/gate.cjs", "hooks/core.cjs", "hooks/policy.cjs", "skills",
-                "tests/check.cjs", "tests/memory.cjs", "docs"]
+                "tests/check.cjs", "tests/memory.cjs", "tests/acceptance.cjs", "docs"]
 dsh_includes = ["package.json", "LICENSE", "README.md", "docs", "dsh", "skills",
                 "hooks/core.cjs", "hooks/policy.cjs", "tests/dsh.mjs"]
 grok_includes = [".grok-plugin", ".cursor-plugin", "plugin.json", "LICENSE", "README.md",
                  "install.cjs", "hooks/grok.cjs", "hooks/grok-tui.json", "hooks/grok-window.json",
                  "hooks/core.cjs", "hooks/policy.cjs", "hooks/io.cjs", "hooks/dispatch.cjs",
                  "hooks/hooks.json", "hooks/gate.cjs", "skills",
-                 "tests/check.cjs", "tests/memory.cjs", "docs"]
+                 "tests/check.cjs", "tests/memory.cjs", "tests/acceptance.cjs", "docs"]
 codex_includes = [".codex-plugin", ".agents/plugins/marketplace.json", "plugin.json", "LICENSE",
                   "README.md", "install.cjs", "hooks/codex.cjs", "hooks/codex.json",
                   "hooks/core.cjs", "hooks/policy.cjs", "hooks/io.cjs", "hooks/dispatch.cjs",
                   "hooks/hooks.json", "hooks/gate.cjs", "skills",
-                  "tests/check.cjs", "tests/memory.cjs", "docs"]
+                  "tests/check.cjs", "tests/memory.cjs", "tests/acceptance.cjs", "docs"]
 
 
 def add_tree(z: ZipFile, items: list[str]) -> None:
@@ -69,8 +69,10 @@ for zp in (claude_zip, agy_zip, dsh_zip, grok_zip, codex_zip, portable_zip):
         assert z.testzip() is None, f"corrupt archive: {zp}"
         assert "tests/hosts.cjs" not in z.namelist(), f"source-only test in {zp}"
         skill_mds = [n for n in z.namelist() if n.endswith("/SKILL.md")]
-        assert len(skill_mds) == 3, f"expected 3 SKILL.md in {zp}, got {skill_mds}"
-        for script in ("skills/execute/scripts/recall.cjs", "skills/understand/scripts/memory.cjs",
+        assert len(skill_mds) == 4, f"expected 4 SKILL.md in {zp}, got {skill_mds}"
+        for script in ("skills/acceptance/SKILL.md", "skills/acceptance/agents/openai.yaml",
+                       "skills/acceptance/scripts/control.mjs", "skills/acceptance/assets/journeys.mjs",
+                       "skills/acceptance/references/feature-example.md", "skills/execute/scripts/recall.cjs", "skills/understand/scripts/memory.cjs",
                        "skills/understand/scripts/history.cjs"):
             assert script in z.namelist(), f"missing {script} in {zp}"
         print(zp.name, *z.namelist())

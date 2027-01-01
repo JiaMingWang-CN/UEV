@@ -1,6 +1,6 @@
 # uev
 
-three small skills and a thin set of git-backed hooks for ai coding agents: **understand**, **execute**, and **verify**. ships native adapters for claude code, antigravity (agy), deepseek harness (dsh), grok build, and codex, plus portable skills for any markdown host.
+four small skills and a thin set of git-backed hooks for ai coding agents: **understand**, **execute**, **verify**, and **acceptance**. ships native adapters for claude code, antigravity (agy), deepseek harness (dsh), grok build, and codex, plus portable skills for any markdown host.
 
 **why:** fixing every agent mistake with more prose bloats context and still leaves the agent free to skip tests or treat "exit code 0" as proof. uev keeps instructions short (written in english, replying in plain simplified chinese by default) and moves enforcement into code. inspired by [`pstack`](https://github.com/cursor/plugins/tree/main/pstack), stripped down to zero npm dependencies.
 
@@ -23,14 +23,14 @@ third-party marketplaces don't auto-update; run `claude plugin update uev@uev` t
 
 ```bash
 claude --plugin-dir "/path/to/UEV"
-# or pass uev-claude-1.0.2.zip
+# or pass uev-claude-1.1.0.zip
 ```
 
 run `/hooks` to confirm all four hooks loaded.
 
 ### antigravity (agy)
 
-install as a native plugin (uses root [`hooks.json`](./hooks.json)):
+install as a native plugin (uses root [`hooks.json`](https://github.com/JiaMingWang-CN/UEV/blob/main/hooks.json)):
 
 ```bash
 node install.cjs --agy
@@ -38,13 +38,13 @@ node install.cjs --agy --force                              # update
 node install.cjs --agy "/path/to/project/.agents/plugins/uev" # workspace scope
 ```
 
-or extract `uev-antigravity-1.0.2.zip` into `~/.gemini/config/plugins/uev`.
+or extract `uev-antigravity-1.1.0.zip` into `~/.gemini/config/plugins/uev`.
 
 ### deepseek harness (dsh)
 
-requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.0.2.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
+requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.1.0.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
 
-installs as `uev-dsh`. start a new session: all three skills work as `/understand`, `/execute`, `/verify`, while the model-facing skill catalog lists only `execute` and `verify` (`understand` is manual-only); the host also gains the `uev_check` tool, the git guard, and turn-end verification. see [docs/DSH.md](./docs/DSH.md) for lifecycle, `uev_check`, config keys, and limits.
+installs as `uev-dsh`. start a new session: all four skills work as `/understand`, `/execute`, `/verify`, `/acceptance`, while the model-facing skill catalog lists only `execute` and `verify` (`understand` and `acceptance` are manual-only); the host also gains the `uev_check` tool, the git guard, and turn-end verification. see [docs/DSH.md](./docs/DSH.md) for lifecycle, `uev_check`, config keys, and limits.
 
 ### grok build
 
@@ -56,7 +56,7 @@ node install.cjs --cursor    # Agents Window → ~/.cursor/plugins/uev
 node install.cjs --cursor-cloud /path/to/repo   # cloud agents: repo hooks + alwaysApply rule (commit & push)
 ```
 
-see [docs/GROK.md](./docs/GROK.md) and [docs/GROK.zh.md](./docs/GROK.zh.md) for events, session stores, and limits. a simplified chinese overview is in [README.zh.md](./README.zh.md).
+see [docs/GROK.md](./docs/GROK.md) and [docs/GROK.zh.md](./docs/GROK.zh.md) for events, session stores, and limits. a simplified chinese overview is in [README.zh.md](https://github.com/JiaMingWang-CN/UEV/blob/main/README.zh.md).
 
 ### codex
 
@@ -69,7 +69,7 @@ enable the plugin, then trust the hooks with `/hooks`. see [docs/CODEX.md](./doc
 
 ### other hosts
 
-root [`plugin.json`](./plugin.json) follows [agent plugins 1.0](https://agent-plugins.org/schemas/1.0.0/plugin.schema.json) and stays in sync with [`.claude-plugin/plugin.json`](./.claude-plugin/plugin.json). for any other markdown host:
+root [`plugin.json`](https://github.com/JiaMingWang-CN/UEV/blob/main/plugin.json) follows [agent plugins 1.0](https://agent-plugins.org/schemas/1.0.0/plugin.schema.json) and stays in sync with [`.claude-plugin/plugin.json`](https://github.com/JiaMingWang-CN/UEV/blob/main/.claude-plugin/plugin.json). for any other markdown host:
 
 ```bash
 node install.cjs "/path/to/project/.agents/skills"
@@ -79,23 +79,56 @@ see [docs/PORTABLE.md](./docs/PORTABLE.md) for portable setup details.
 
 ## skills
 
-all three skill bodies share [`skills/understand/references/defaults.md`](./skills/understand/references/defaults.md). by default, agents reply in simplified chinese, lead with the result, aim for 200 chinese characters and at most three key points, and explain unfamiliar terms in plain words.
+all four skill bodies share [`skills/understand/references/defaults.md`](./skills/understand/references/defaults.md). by default, agents reply in simplified chinese, lead with the result, aim for 200 chinese characters and at most three key points, and explain unfamiliar terms in plain words.
 
 | skill | trigger | use it when |
 |---|---|---|
 | [`understand`](./skills/understand/SKILL.md) | manual only (`disable-model-invocation: true`) | mining authorized project history, filling gaps with brief multiple-choice questions, reflecting on corrections, incremental archaeology, or pruning stale rules into `<handle>-mode` and project checks. |
 | [`execute`](./skills/execute/SKILL.md) | auto or command | deliver changes, resume work or [recall](#recall) earlier decisions in a specified project. |
 | [`verify`](./skills/verify/SKILL.md) | auto or command | reviewing the full diff before handoff, verifying real behavior from the true entry point, flagging removed/skipped/weakened tests, or building a missing repeatable check. |
+| [`acceptance`](./skills/acceptance/SKILL.md) | manual only | build or maintain the project's own control tool and feature map, so agents can drive the real app. |
 
-claude code prefixes commands as `/uev:understand`, `/uev:execute`, `/uev:verify`; dsh uses bare names (`/understand`, `/execute`, `/verify`). simple tasks stay with the main agent; complex work may delegate bounded slices. if you ask to keep work in the main agent only, delegation is disabled for that entire scope (including retries and review).
+claude code and agy prefix commands as `/uev:understand`, `/uev:execute`, `/uev:verify`, `/uev:acceptance`; dsh uses bare names (`/understand`, `/execute`, `/verify`, `/acceptance`). simple tasks stay with the main agent; complex work may delegate bounded slices. if you ask to keep work in the main agent only, delegation is disabled for that entire scope (including retries and review).
+
+## review and handoff
+
+`verify` reviews the full diff and affected behavior once the implementation is ready. After a small fix, recheck the original failure and possible regressions, then rerun required checks. Repeat the full review for new behavior, a redesign or a large new diff.
+
+Report **FAIL** for confirmed blockers and **UNVERIFIED** for missing evidence or pending review. Once review is complete, acceptance criteria are met and required checks pass, use **PASS** or **PASS WITH NOTES** for non-blocking follow-ups. Pre-existing issues block only when the change copies or newly exposes them. These are review instructions for the agent. The checker reports test evidence separately.
+
+## live acceptance
+
+run `acceptance` once per project. it reads the repository, asks you to approve the first feature map, then writes:
+
+| file | purpose |
+|---|---|
+| `.uev/control.mjs` | [runner](./skills/acceptance/scripts/control.mjs): isolated start, health check, journeys, evidence, cleanup. replaceable, never edited. |
+| `.uev/journeys.mjs` | how to start this app and drive each automated path. |
+| `.uev/features/*.md` | what users can do, how they get there and what proves it works. |
+
+```bash
+node .uev/control.mjs list            # map and journeys must agree
+node .uev/control.mjs run [ID ...]    # drive the app, print flat TAP
+node .uev/control.mjs up              # keep it running for manual browser driving, then: down RUN
+```
+
+Commit these files. When a native session loads UEV startup context and finds `.uev/control.mjs` at the project root, it reminds the agent to list and run affected journeys. The reminder runs no code from the project and registers no checks. Portable installs and managed Grok cloud sessions lack this reminder.
+
+`verify` can reuse existing journeys without asking each time. Changing expected results, taking irreversible actions or registering automatic checks requires approval. Run `acceptance` again when the map falls behind the app.
+
+Refresh existing projects using the updated skill's `init` command. Existing journeys are preserved. `ctx.exec` expects exit 0 unless the journey declares another expected status, e.g. `{ expectedCode: 1 }`. Evidence is checked again after cleanup. Use `ctx.waitFor` for retryable command probes. Await every `ctx.exec`. A terminated command timeout fails its step. A journey or reset deadline stops later journeys and lists them as not run.
+
+the runner rejects a journey that hangs or saves no evidence, and reports manual entries as not covered. evidence stays in `~/.uev/acceptance/<project>/<run>/` (or `$UEV_HOME/acceptance/<project>/<run>/`). known credential headers are redacted, other content is stored as is, so use test accounts. `run` output works with the checker, so a few fast journeys can be registered for turn-end checks (about 80 seconds). host-browser entries still depend on the agent looking at the result.
+
+the design follows lauren tan's [verification skill](https://github.com/cursor/plugins/tree/main/pstack/skills/create-verification-skill): a control cli plus a feature map.
 
 ## hooks and verification
 
-all native adapters share [`hooks/core.cjs`](./hooks/core.cjs), [`hooks/policy.cjs`](./hooks/policy.cjs), and [`skills/verify/scripts/check.cjs`](./skills/verify/scripts/check.cjs). [`hooks/gate.cjs`](./hooks/gate.cjs) translates claude code and antigravity hook protocols; [`dsh/index.js`](./dsh/index.js) registers the same logic in dsh; [`hooks/grok.cjs`](./hooks/grok.cjs) covers both grok build surfaces; [`hooks/codex.cjs`](./hooks/codex.cjs) covers codex.
+all native adapters share [`hooks/core.cjs`](./hooks/core.cjs), [`hooks/policy.cjs`](./hooks/policy.cjs), and [`skills/verify/scripts/check.cjs`](./skills/verify/scripts/check.cjs). [`hooks/gate.cjs`](https://github.com/JiaMingWang-CN/UEV/blob/main/hooks/gate.cjs) translates claude code and antigravity hook protocols; [`dsh/index.js`](https://github.com/JiaMingWang-CN/UEV/blob/main/dsh/index.js) registers the same logic in dsh; [`hooks/grok.cjs`](https://github.com/JiaMingWang-CN/UEV/blob/main/hooks/grok.cjs) covers both grok build surfaces; [`hooks/codex.cjs`](https://github.com/JiaMingWang-CN/UEV/blob/main/hooks/codex.cjs) covers codex.
 
 | claude code | antigravity | deepseek harness | role |
 |---|---|---|---|
-| `SessionStart` | `SessionStart` | system prompt section `uev:defaults` | loads shared defaults and available project memory summaries (skips agy/dsh subagents). |
+| `SessionStart` | `SessionStart` | system prompt section `uev:defaults` | loads shared defaults, the runner reminder when available and project memory summaries (skips agy/dsh subagents). |
 | `UserPromptSubmit` | `PreInvocation` (`invocationNum === 0`) | `agent/pre-step` (step 1) | snapshots git baseline and passes checker path (agy preserves baseline across `Stop -> continue`; dsh tracks every repo visited in the turn). |
 | `PreToolUse` (`Bash\|PowerShell`) | `PreToolUse` (`run_command`) | `tools.guard` (`bash`, `pwsh`, `terminal_send`) | blocks direct destructive git calls (`push --force`, `reset --hard`, `clean -f`); allows simple dry runs. fails closed (including subagents). |
 | `Stop` | `Stop` (`decision: "continue"`) | `agent/turn-stopping` + `agent.steer` | checks evidence, reruns bound checks, flags weakened tests and warns after repeated failures. |
@@ -176,6 +209,8 @@ Default local stores only. Claude reads project JSONL, DSH v4 needs native Node 
 ```bash
 node tests/check.cjs     # includes the simulated DSH suite and Grok/Codex host suite when present
 node --test --test-reporter=tap tests/memory.cjs # project memory, hooks, recall and incremental learning
+node --test --test-reporter=tap tests/acceptance.cjs # control runner against a live sample app
+node --test --test-reporter=tap tests/cloud.cjs # cloud agent hooks, source checkout only
 node tests/dsh.mjs       # dsh bundle suite only (ships in the uev-dsh archive)
 node tests/hosts.cjs     # cross-host suite, source checkout only
 python scripts/package.py # rebuilds all archives into dist/
