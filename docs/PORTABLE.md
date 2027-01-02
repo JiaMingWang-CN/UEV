@@ -1,4 +1,4 @@
-# uev 1.1.2 · portable agent skills
+# uev 1.1.3 · portable agent skills
 
 five standalone markdown skills (`understand`, `execute`, `verify`, `acceptance`, `simplify`) sharing `skills/understand/references/defaults.md`. works on any host that reads markdown skills—if you already use a native adapter (claude code, antigravity, deepseek harness, grok build, or codex), don't install this portable copy twice.
 

@@ -7,7 +7,7 @@ description: Use before handing over software changes, when asked to verify or r
 
 If missing from context, read [UEV defaults](../understand/references/defaults.md) once.
 
-Recover the acceptance criteria from the original request and prior agreements. Try to disprove the change. For concurrency, permissions, deletion or state transitions, exercise a counterexample such as a write between approval and cleanup. Check whether tests catch it and verify the resulting state safely.
+Recover acceptance criteria from the request and prior agreements. Check changes against relevant project constraints and confirmed decisions. Reuse known context. If memory conflicts with the latest request or code, verify the facts and follow current intent. Try to disprove the change. For concurrency, permissions, deletion or state transitions, exercise a counterexample such as a write between approval and cleanup. Check whether tests catch it and verify the resulting state safely.
 
 When working alone, identify the review as your own. A delegated reviewer reports findings without editing.
 
