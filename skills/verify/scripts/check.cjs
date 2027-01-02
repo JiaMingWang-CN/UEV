@@ -72,25 +72,34 @@ function changed(p, base, now) {
 }
 const sensitive=f=>/(^|[./_-])(tests?|spec|__tests__|hooks|ci|\.github|verify|check)([./_-]|$)|(^|\/)\.uev\/[\w-]+\.mjs$/i.test(f);
 function testRisk(p,head,names) {
+  const risks=new Set();
   const candidates=names.filter(sensitive);
   const skip=/\.(skip|todo)\s*\(|\b(xdescribe|xit|xtest|pytest\.mark\.skip|unittest\.skip|SkipTest)\b|@Disabled\b/;
   const args=[];
   for(const name of candidates) {
     const f=path.join(p.dir,name);
     const st=fs.lstatSync(f,{throwIfNoEntry:false});
-    if (!st) return true;
-    if(!st.isFile() || st.size>1024*1024) return true;
+    if (!st) { risks.add('测试或检查文件删除'); continue; }
+    if(!st.isFile() || st.size>1024*1024) { risks.add('文件类型或大小超出检查范围'); continue; }
     if (!head || !git(p.dir,['--literal-pathspecs','ls-files','-z','--',name])) {
-      if(skip.test(fs.readFileSync(f,'utf8'))) return true;
+      if(skip.test(fs.readFileSync(f,'utf8'))) risks.add('新增跳过或待办标记');
     } else args.push(name);
   }
-  if (!args.length) return false;
-  if (args.join(' ').length>12000) return true;
-  const diff=git(p.dir,['--literal-pathspecs','diff','--no-ext-diff','--no-textconv','--no-color','-U0',head,'--',...args]);
-  const testOrAssertion=/\b(?:it|test|describe|expect|assert\w*|require\.(?:Equal|True)|func\s+Test\w+|def\s+test_\w+)\s*(?:[.(]|\s)|@Test\b/;
-  return diff.split('\n').some(line=>
-    (line.startsWith('+')&&skip.test(line)) ||
-    (line.startsWith('-')&&!line.startsWith('---')&&testOrAssertion.test(line)));
+  if (args.join(' ').length>12000) risks.add('文件列表过长，未完整比较');
+  else if (args.length) {
+    const diff=git(p.dir,['--literal-pathspecs','diff','--no-renames','--no-ext-diff','--no-textconv','--no-color','-U0',head,'--',...args]);
+    for (const line of diff.split('\n')) {
+      if (line.startsWith('+') && skip.test(line)) risks.add('新增跳过或待办标记');
+      if (!line.startsWith('-') || line.startsWith('---')) continue;
+      if (/\b(?:it|test|describe|func\s+Test\w+|def\s+test_\w+)\s*(?:[.(]|\s)|@Test\b/.test(line)) risks.add('测试定义删除或改写');
+      if (/\b(?:expect|assert\w*|require\.(?:Equal|True))\s*(?:[.(]|\s)/.test(line)) risks.add('既有断言变更');
+    }
+  }
+  return [...risks].join('、');
+}
+function changeSummary(names) {
+  return names.slice(0,6).map(f=>JSON.stringify(f.slice(0,120))).join('、') +
+    (names.length>6?' 等 '+names.length+' 项':'') || 'HEAD 发生变化';
 }
 // Evidence is a complete, flat TAP stream from this execution. Other output
 // can be useful for diagnosis but cannot establish which checks actually ran.
@@ -226,9 +235,7 @@ function run(p,argv,automatic=false,register=false) {
   const after=snapshot(p);
   if(after.id!==before.id){
     const names=changed(p,before,after);
-    const summary=names.slice(0,6).map(f=>JSON.stringify(f.slice(0,180))).join('、');
-    throw Error('运行期间工作树变化，结果作废。'+(summary||'HEAD 发生变化')+
-      (names.length>6?' 等 '+names.length+' 项':'')+'。请核对后重验。');
+    throw Error('运行期间工作树变化，结果作废。'+changeSummary(names)+'。核对并发写入或生成文件，待稳定后重验。');
   }
   let cases;
   try {
@@ -245,7 +252,7 @@ function run(p,argv,automatic=false,register=false) {
   write(p.receipt,receipt);
   return receipt;
 }
-module.exports={home,read,write,digest,project,snapshot,changed,sensitive,testRisk,binding,evidence,failure,run};
+module.exports={home,read,write,digest,project,snapshot,changed,changeSummary,sensitive,testRisk,binding,evidence,failure,run};
 if (require.main===module) {
   try {
     const [mode,sep,...args]=process.argv.slice(2);

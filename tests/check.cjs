@@ -186,6 +186,14 @@ try {
     assert.match(cli(['run','--',process.execPath,'fail.cjs'],1),/退出码 2/);
     assert.equal(stop().decision,'block');
   });
+  test('Concurrent changes invalidate evidence without assigning authorship or looping',()=>{
+    begin();put('a.js','mine');cli(cmd('run'));put('other.js','parallel');
+    const first=stop();
+    assert.equal(first.decision,'block');
+    assert.match(first.reason,/旧结果已失效.*other\.js.*核对归属/);
+    assert.match(stop().systemMessage,/未通过，终止自动重试/);
+    cli(['status'],1);
+  });
   test('Changed while checking',()=>{
     put('write.cjs',"require('node:fs').writeFileSync('a.js','e');require('node:fs').writeFileSync('coverage.log','data')");
     const msg=cli(['run','--',process.execPath,'write.cjs'],1);
@@ -226,7 +234,8 @@ try {
     put('value.txt','ok');put('a.js','g');assert.match(stop().systemMessage,/已登记检查通过/);
   });
   test('Test changes signalled',()=>{
-    begin();put('a.test.js','test.skip()');assert.match(stop().reason,/新增跳过/);
+    begin();put('a.test.js','test.skip()');const reason=stop().reason;
+    assert.match(reason,/新增跳过/);assert.doesNotMatch(reason,/断言变更|文件删除/);
     const warning=stop().systemMessage;
     assert.match(warning,/需人工复核/);assert.doesNotMatch(warning,/通过/);
   });
@@ -240,7 +249,12 @@ try {
     const initial="test('case',()=>{\n  assert.ok(actual);\n});\n";
     put('a.test.js',initial);git('add','a.test.js');git('commit','-qm','cases');
     for(const next of ['// removed case',initial.replace('actual','true')]) {
-      begin();put('a.test.js',next);assert.equal(stop().decision,'block');
+      begin();put('a.test.js',next);
+      const {decision,reason}=stop();
+      assert.equal(decision,'block');
+      assert.match(reason,/既有断言变更/);
+      if(next.startsWith('//')) assert.match(reason,/测试定义删除/);
+      else assert.doesNotMatch(reason,/测试定义删除|新增跳过/);
       assert.match(stop().systemMessage,/需人工复核/);
       put('a.test.js',initial);
     }

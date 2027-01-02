@@ -160,6 +160,8 @@ try {
     const tool = rec.tools.get('uev_check');
     assert.ok(tool);
     assert.match(tool.description, /TAP 13\/14/);
+    assert.match(tool.description, /"a.test.js","b.test.js"/);
+    await assert.rejects(() => tool.execute({ action: 'run', command: 'node --test' }, {}), /Example: .*"command":\["node"/);
     assert.deepEqual(tool.parameters.properties.action.enum, ['run', 'bind', 'status', 'unbind']);
     assert.ok(Array.isArray(tool.output.render({}, { action: 'run', ok: true, code: 0, output: 'x' })));
     assert.match(tool.output.render({}, { action: 'status', ok: false, code: 1, output: 'x' })[0].text, /not verified/);
@@ -185,6 +187,9 @@ try {
     cwdRef.cwd = repoA;
     await preStep(rec, main, 1, 1);
     assert.ok(fs.existsSync(turnFile('dsh-turn-1')));
+    const missing = await callTool(rec, main, { action: 'run' });
+    assert.equal(missing.ok, false);
+    assert.match(missing.output, /Example: .*"command"/);
     put(repoA, 'value.txt', 'broken');
     let steered = await stopTurn(rec, main, 1);
     assert.equal(steered.length, 1);

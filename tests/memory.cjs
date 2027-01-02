@@ -23,7 +23,7 @@ function workspace(t) {
     assert.equal(r.status, expected, r.stderr + r.stdout);
     return expected ? r.stderr : JSON.parse(r.stdout || '{}');
   }
-  return { root, dir, run };
+  return { root, dir, run, env };
 }
 function put(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -40,6 +40,39 @@ test('List never initializes memory. Writes validate scope, limits and reviewed 
   assert.match(run([cli,'delete','build',v1.revision], undefined, 1), /changed/);
   assert.match(run([cli,'update','build',v1.revision], doc('build'), 1), /changed/);
   assert.equal(run([cli,'delete','build',v2.revision]).state, 'empty');
+});
+test('An oversized topic is visible for revision-checked repair only', t => {
+  const { root, run } = workspace(t);
+  const file = path.join(root,'memory','build','MEMORY.md');
+  const large = doc('build','文'.repeat(1801),'hidden description');
+  put(file,large);
+  const {state,topics,issues:[issue]} = run([cli,'list']);
+  assert.equal(state,'enabled');
+  assert.deepEqual(topics,[]);
+  assert.match(issue.revision,/^[a-f0-9]{64}$/);
+  assert.match(memory.context(root),/over limit: build/);
+  assert.doesNotMatch(memory.context(root),/hidden description/);
+  run([cli,'delete','build',issue.revision],undefined,1);
+  run([cli,'update','build',issue.revision],large,1);
+  assert.equal(fs.readFileSync(file,'utf8'),large);
+  put(file,large+'!');
+  assert.match(run([cli,'update','build',issue.revision],doc('build'),1),/changed/);
+  put(path.join(root,'memory','web','MEMORY.md'),doc('web'));
+  assert.match(memory.context(root),/Skipped memory entries: 1.*\n.*\n.*"web"/);
+  const current = run([cli,'list']).issues[0];
+  const repaired = run([cli,'update','build',current.revision],doc('build','文'.repeat(1800)));
+  assert.deepEqual(repaired.issues,[]);
+  assert.equal(repaired.topics.length,2);
+  assert.doesNotMatch(memory.context(root),/Skipped/);
+});
+test('Broken metadata and files beyond the byte limit cannot use the repair path', t => {
+  const { root } = workspace(t);
+  put(path.join(root,'memory','build','MEMORY.md'),doc('build'));
+  for (const raw of [doc('wrong','x'.repeat(1801)),doc('bad','x'.repeat(16384)),doc('bad',' ')]) {
+    put(path.join(root,'memory','bad','MEMORY.md'),raw);
+    assert.equal(memory.inspect(root).issues[0].revision,undefined);
+    assert.throws(()=>memory.change(root,'update','bad',undefined,doc('bad')),/changed/);
+  }
 });
 test('Leave unrelated folders, linked topics and references untouched', t => {
   const { root, dir } = workspace(t);
@@ -86,6 +119,26 @@ for (const host of ['claude','agy']) {
     }
   });
 }
+test('Bound Stop skips only topic documents, even with pre-existing dirty code', t => {
+  const { root, run, env } = workspace(t);
+  delete env.NODE_TEST_CONTEXT; // The bound runner starts its own node:test process.
+  assert.equal(spawnSync('git',['init','-q',root]).status,0);
+  put(path.join(root,'app.js'),'existing');
+  put(path.join(root,'case.cjs'),"require('node:test')('app',()=>{})");
+  const checker = require.resolve('../skills/verify/scripts/check.cjs');
+  const bind = spawnSync(process.execPath,[checker,'bind','--',process.execPath,'--test','--test-reporter=tap','case.cjs'],
+    {cwd:root,env});
+  assert.equal(bind.status,0,bind.stderr.toString());
+  const hook = event => run([gate],JSON.stringify({cwd:root,hook_event_name:event,session_id:'bound'}));
+  const turn = change => { hook('UserPromptSubmit'); change(); return hook('Stop'); };
+  const file = path.join(root,'memory','test','MEMORY.md');
+  assert.deepEqual(turn(()=>put(file,doc('test'))),{});
+  assert.deepEqual(turn(()=>put(file,doc('test','updated'))),{});
+  assert.match(turn(()=>{put(file,doc('test','mixed'));put(path.join(root,'app.js'),'changed');}).systemMessage,/已登记检查通过/);
+  assert.deepEqual(turn(()=>fs.unlinkSync(file)),{});
+  for (const name of ['memory/build/run.js','memory/build/references/MEMORY.md','memory/Bad/MEMORY.md'])
+    assert.match(turn(()=>put(path.join(root,name),'other')).systemMessage,/已登记检查通过/);
+});
 test('Verification failures take priority over reminders', t => {
   const { root, run } = workspace(t);
   assert.equal(spawnSync('git',['init','-q',root]).status,0);

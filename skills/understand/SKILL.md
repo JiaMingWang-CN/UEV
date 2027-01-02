@@ -25,15 +25,17 @@ Run only when the user explicitly invokes this skill. Never run it automatically
 
 Classify each finding. Only durable cross-project habits belong in personal mode. Never promote local conventions without evidence. Drop temporary requests. Separate proposals by scope and obtain approval before writing.
 
-Keep project decisions, rationale, constraints and non-obvious pitfalls that change future work. Skip secrets, progress, speculation and easily recovered facts. Read matching topics first. Group by when a future agent needs them, one subject per file. Rewrite instead of appending. Merge duplicates, split unrelated topics, prune obsolete guidance and clarify conflicts. Describe when to read each topic. Link existing docs before adding optional `references/`. No change is fine.
+Prioritize user decisions, their rationale and past regressions over implementation details. Past permission applies only within its original scope. Record the method without implying future consent. Check technical claims against current source and preserve conditions and exceptions. Skip secrets, progress, speculation and easily recovered facts.
 
-Use the same script's `--help` for approved edits. Verify replacements before deleting originals.
+For project cleanup, review every topic and examine all issues reported by `list` unless the user narrows the scope. Check each topic against current evidence for accuracy, relevance and duplication. Flag uncertainty. Remove stale or easily recovered detail, merge duplicates and resolve conflicts. Prune before splitting, and split only for distinct use cases. Describe when to read each topic. Link existing docs. No change is fine.
+
+Show material additions, corrections and removals together for approval. Use `memory.cjs` for writes with the reviewed revisions from `list`. An issue with a revision supports `update` only. Re-read changed topics before retrying. Verify replacements before deleting originals and check the final list.
 
 ## 0. Check existing rules and personal mode
 
 Look for existing project rules (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, or local rules) and any existing personal `<handle>-mode/SKILL.md`—check the host's user-level global skills directory first (e.g. `~/.claude/skills/*-mode/SKILL.md` in Claude Code, `~/.dsh/skills/*-mode/SKILL.md` in DeepSeek Harness, `~/.gemini/config/skills/*-mode/SKILL.md` in Antigravity, `~/.grok/skills/*-mode/SKILL.md` or `~/.agents/skills/*-mode/SKILL.md` in Grok Build, `~/.agents/skills/*-mode/SKILL.md` in Codex), then project skills.
 
-- When a file already exists, default to an **in-place incremental update**. Preserve sections the user has not contradicted.
+- For an existing personal mode file, default to an **in-place incremental update**. Preserve sections the user has not contradicted.
 - When creating `<handle>-mode/SKILL.md` for the first time, **always ask the user what name/handle (`<handle>`) to use before saving**. Default the target path to the host's **user-level global skills directory** (e.g. `~/.claude/skills/<handle>-mode/SKILL.md` in Claude Code, `~/.dsh/skills/<handle>-mode/SKILL.md` in DeepSeek Harness, `~/.gemini/config/skills/<handle>-mode/SKILL.md` in Antigravity, `~/.grok/skills/<handle>-mode/SKILL.md` in Grok Build Terminal UI, `~/.agents/skills/<handle>-mode/SKILL.md` in Grok Build Agents Window and Codex) so `/<handle>-mode` works in any project; use a project-local path only if the user explicitly asks for it.
 - Default to `disable-model-invocation: true` unless the user explicitly wants it active on every turn.
 - In DeepSeek Harness, skill names must be lowercase ASCII kebab-case (words of `a-z0-9` separated by `-`): confirm a conforming handle before writing, and check that the new skill appears in the catalog before claiming `/<handle>-mode` works.

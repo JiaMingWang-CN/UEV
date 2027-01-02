@@ -151,10 +151,12 @@ async function finishTurn(file, options = {}) {
       reviews.push(p.dir + '：UEV 待复核。本轮更改了验收基线，不能据此证明原目标已达成。');
       continue;
     }
+    if (names.length && names.every(memory.isTopicPath)) continue;
     const saved = check.binding(p);
     const sensitive = names.some(check.sensitive);
     if (!saved && !sensitive && names.length && names.every(x => /\.(md|rst)$/i.test(x))) continue;
-    const caution = sensitive ? '本轮涉及测试或验收文件，请核对删测、跳过和放宽断言。' : '';
+    const risk = sensitive && check.testRisk(p, base.head, names);
+    const caution = risk ? risk + '，需人工复核。' : sensitive ? '工作树涉及测试或验收文件。' : '';
     const snap = scan.partial ? check.snapshot(p) : scan;
     let evidence = check.evidence(p, snap, data.start);
     if (!evidence) {
@@ -164,7 +166,14 @@ async function finishTurn(file, options = {}) {
         continue;
       }
       if (!saved) {
-        reasons.push(caution + '缺少当前版本的完整测试报告。请运行 node ' + JSON.stringify(cli) + ' run -- <实际测试命令及平铺 TAP 参数>。不支持时说明未自动验证的范围。');
+        const previous = check.read(p.receipt);
+        const stale = previous?.pass && previous.started >= data.start && previous.version !== snap.id;
+        const hint = stale ? '本轮报告后工作树又有变化，旧结果已失效。' : '';
+        const message = hint + '缺少当前版本的完整测试报告。工作树变化：' + check.changeSummary(names) +
+          '。请核对归属。若仅有外部改动或仍在并发写入，说明未验证范围，勿反复重跑。否则运行 node ' +
+          JSON.stringify(cli) + ' run -- <实际测试命令及平铺 TAP 参数>。不支持时报告原生检查结果和未验证范围。';
+        if (stale) reportFailure(p.dir, snap, { kind: 'stale', message }, caution);
+        else reasons.push(caution + message);
         continue;
       }
       // A host timeout or sandbox may prevent the checker from writing a receipt at all.
@@ -187,8 +196,8 @@ async function finishTurn(file, options = {}) {
         continue;
       }
     }
-    if (sensitive && check.testRisk(p, base.head, names)) {
-      const why = '可能有测试删除、新增跳过、断言变更或检查范围不完整，需人工复核。';
+    if (risk) {
+      const why = evidence.replace('已登记检查通过', '已登记检查') + '。' + caution;
       data.warnedByRepo ??= {};
       if (data.warnedByRepo[p.dir] !== snap.id) {
         data.warnedByRepo[p.dir] = snap.id;

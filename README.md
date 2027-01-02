@@ -23,7 +23,7 @@ third-party marketplaces don't auto-update; run `claude plugin update uev@uev` t
 
 ```bash
 claude --plugin-dir "/path/to/UEV"
-# or pass uev-claude-1.1.1.zip
+# or pass uev-claude-1.1.2.zip
 ```
 
 run `/hooks` to confirm all four hooks loaded.
@@ -38,11 +38,11 @@ node install.cjs --agy --force                              # update
 node install.cjs --agy "/path/to/project/.agents/plugins/uev" # workspace scope
 ```
 
-or extract `uev-antigravity-1.1.1.zip` into `~/.gemini/config/plugins/uev`.
+or extract `uev-antigravity-1.1.2.zip` into `~/.gemini/config/plugins/uev`.
 
 ### deepseek harness (dsh)
 
-requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.1.1.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
+requires `^0.4.1-alpha.1` (`engines.dsh`). open **Plugins** -> **Add plugin** and pick this repo directory (or the directory extracted from `uev-dsh-1.1.2.zip`); from an agent with the plugin manager tool, call `plugin_manager` with `action: "install_bundle"` and this directory as `target`. a local install links the profile to this directory, so moving or deleting it breaks the plugin.
 
 installs as `uev-dsh`. start a new session: all five skills work as `/understand`, `/execute`, `/verify`, `/acceptance`, `/simplify`, while the model-facing skill catalog lists only `execute` and `verify` (`understand`, `acceptance` and `simplify` are manual-only); the host also gains the `uev_check` tool, the git guard, and turn-end verification. see [docs/DSH.md](./docs/DSH.md) for lifecycle, `uev_check`, config keys, and limits.
 

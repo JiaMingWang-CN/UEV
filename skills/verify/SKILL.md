@@ -7,7 +7,7 @@ description: Use before handing over software changes, when asked to verify or r
 
 If missing from context, read [UEV defaults](../understand/references/defaults.md) once.
 
-Recover the acceptance criteria from the original request and prior agreements. Identify one way the change could appear to work while failing the user. Check the actual result yourself.
+Recover the acceptance criteria from the original request and prior agreements. Try to disprove the change. For concurrency, permissions, deletion or state transitions, exercise a counterexample such as a write between approval and cleanup. Check whether tests catch it and verify the resulting state safely.
 
 When working alone, identify the review as your own. A delegated reviewer reports findings without editing.
 
@@ -44,4 +44,4 @@ In DeepSeek Harness, prefer the `uev_check` tool (`run`, `bind`, `status`, `unbi
 
 When a check fails or cannot start, report the concrete cause and remaining scope. Retry after changing the code or fixing the environment. A failed attempt never counts as passing evidence.
 
-Distinguish the tested scope from the user's whole goal. Flag unresolved risks and keep the verdict open while review is pending.
+Report evidence by scope: checker results (registered or temporary, with count), native checks run separately (command and outcome), and unverified behavior (reason). Omit empty categories. A temporary report covers only the cases run. Never infer complete coverage from a passing count. Flag unresolved risks and keep the verdict open while review is pending.
